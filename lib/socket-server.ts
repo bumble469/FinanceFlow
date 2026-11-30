@@ -1,39 +1,32 @@
-import type { Server, Socket } from "socket.io";
+import "server-only";
 
-declare global {
-  var __io: Server | undefined;
-}
+type UserSocketEvent =
+  | "chat:new-message"
+  | "chat:read"
+  | "chat:context-changed"
+  | "group:new-message"
+  | "group:read"
+  | "notification:new"
+  | "plan:member-updated";
 
-export function emitToUser(userId: string, event: string, payload: unknown) {
-  const io = global.__io;
-  if (!io) {
-    console.warn("[socket] io not initialized — is the app running via server.js?");
-    return;
+export async function emitToUser(userId: string, event: UserSocketEvent, payload: unknown): Promise<void> {
+  const serviceUrl = process.env.SOCKET_SERVER_INTERNAL_URL;
+  const internalSecret = process.env.SOCKET_INTERNAL_SECRET;
+  if (!serviceUrl || !internalSecret) {
+    throw new Error("SOCKET_SERVER_INTERNAL_URL and SOCKET_INTERNAL_SECRET must be configured.");
   }
-  io.to(`user:${userId}`).emit(event, payload);
-}
 
-/**
- * Initialize socket listeners for client-to-server events
- */
-export function initSocketServer(io: Server) {
-  global.__io = io;
-
-  io.on("connection", (socket: Socket) => {
-    // Handle typing events sent from the client chat panel
-    socket.on("chat:typing", (payload: { recipientId: string; conversationId: string; connectionId: string; isTyping: boolean }) => {
-      if (!payload.recipientId) return;
-
-      // Relay the typing event to the recipient's room
-      emitToUser(payload.recipientId, "chat:typing", {
-        conversationId: payload.conversationId,
-        connectionId: payload.connectionId,
-        isTyping: payload.isTyping,
-      });
-    });
-
-    socket.on("disconnect", () => {
-      // Cleanup handled by socket.io
-    });
+  const response = await fetch(new URL("/internal/events/user", serviceUrl), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalSecret}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ userId, event, payload }),
+    cache: "no-store",
   });
+
+  if (!response.ok) {
+    throw new Error(`Socket service rejected ${event} for user ${userId} with status ${response.status}.`);
+  }
 }

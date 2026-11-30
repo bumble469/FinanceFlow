@@ -124,7 +124,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
     await Promise.all(
       others.map(async (m) => {
         const [forThem] = await attachEntities(m.userId, [{ ...message, workItemId }]);
-        emitToUser(m.userId, "group:new-message", {
+        await emitToUser(m.userId, "group:new-message", {
           workItemId,
           message: forThem,
           mentioned: mentionedIds.has(m.userId),

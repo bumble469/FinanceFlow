@@ -68,7 +68,7 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string; deptId: string; taskId: string } }
+  { params }: { params: Promise<{ id: string; deptId: string; taskId: string }> }
 ) {
   try {
     const user = await getAuthUser();
@@ -129,7 +129,7 @@ export async function POST(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string; deptId: string; taskId: string } }
+  { params }: { params: Promise<{ id: string; deptId: string; taskId: string }> }
 ) {
   try {
     const user = await getAuthUser();

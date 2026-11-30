@@ -3,6 +3,19 @@ import { emitToUser } from "@/lib/socket-server";
 import type { NotificationType, NotificationScope } from "@prisma/client";
 import { sendEmail, notificationEmailHtml } from "@/lib/email";
 import { getConnectionPrefsForUsers } from "@/lib/user-preferences";
+import { sendPushToUsers } from "@/lib/push";
+
+const PUSH_ONLY_TYPES = new Set<NotificationType>([
+  "TASK_ASSIGNED",
+  "TASK_CREATED",
+  "TASK_COMPLETED",
+  "TASK_SUBMITTED",
+  "TASK_SUBMISSION_APPROVED",
+  "TASK_SUBMISSION_REJECTED",
+  "MEMBER_JOINED_DEPARTMENT", 
+  "PERMISSIONS_UPDATED",      
+  "DOCUMENT_UPLOADED",
+]);
 
 export async function notify({
   workItemId,
@@ -30,10 +43,9 @@ export async function notify({
   const recipients = Array.from(new Set(userIds)).filter(Boolean);
   if (recipients.length === 0) return;
 
-  // 1. Create Notifications in DB
   const created = await prisma.notification.createManyAndReturn({
     data: recipients.map((userId) => ({
-      workItemId, // undefined → stored as NULL (global notification)
+      workItemId, 
       userId,
       scope,
       type,
@@ -44,9 +56,7 @@ export async function notify({
     })),
   });
 
-  // 2. Emit Real-time Socket Events
-  //    NOTE: the id must be included — the client uses it to mark the item read.
-  for (const row of created) {
+  await Promise.all(created.map((row) =>
     emitToUser(row.userId, "notification:new", {
       id: row.id,
       workItemId,
@@ -58,8 +68,8 @@ export async function notify({
       entityId,
       isRead: false,
       createdAt: row.createdAt.toISOString(),
-    });
-  }
+    })
+  ));
 
   const eligibleUsers = await prisma.user.findMany({
     where: {
@@ -98,19 +108,19 @@ export async function notify({
     linkUrl = `${appUrl}/connections`;
   }
 
+  void sendPushToUsers(recipients, { title, message, url: linkUrl });
+
   const planName = planNameOverride ?? workItem?.name;
 
-  // Connection-related emails respect the per-user Connections preference.
-  // Fetched in one batch for all recipients.
   const isConnectionNotification = type.startsWith("CONNECTION");
   const connectionPrefs = isConnectionNotification
     ? await getConnectionPrefsForUsers(recipients)
     : null;
 
   const toSend = eligibleUsers.filter((u) => {
+    if (PUSH_ONLY_TYPES.has(type)) return false;
     if (isConnectionNotification) {
       const prefs = connectionPrefs?.get(u.id);
-      // Default to enabled when the user has no saved preference.
       return prefs?.emailNotificationsEnabled !== false;
     }
 

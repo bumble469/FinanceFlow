@@ -168,6 +168,11 @@ enum SubmissionStatus {
   REJECTED
 }
 
+enum TaskSubmissionAuditAction {
+  EDITED
+  REMOVED
+}
+
 enum EvidenceType {
   IMAGE
   VIDEO
@@ -299,6 +304,7 @@ model User {
   challenges       TwoFactorChallenge[]
   emailVerificationCodes EmailVerificationCode[]
   passwordChangeCodes    PasswordChangeCode[]
+  pushSubscriptions      PushSubscription[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -554,6 +560,7 @@ model WorkItemMember {
   extensionRequestsReviewed ExtensionRequest[] @relation("ExtensionReviewer")
   submissionsMade     TaskSubmission[] @relation("SubmissionSubmitter")
   submissionsReviewed TaskSubmission[] @relation("SubmissionReviewer")
+  submissionAuditEvents TaskSubmissionAuditEvent[] @relation("SubmissionAuditActor")
   hardwareRequested HardwareItem[] @relation("HardwareRequestedBy")
   hardwareReviewed  HardwareItem[] @relation("HardwareReviewedBy")
 
@@ -898,6 +905,7 @@ model Task {
   extensionRequests ExtensionRequest[]
   requirement TaskRequirement?
   submissions TaskSubmission[]
+  submissionAuditEvents TaskSubmissionAuditEvent[]
 
   dependsOn TaskDependency[] @relation("TaskDependent")
   blocks    TaskDependency[] @relation("TaskBlocker")
@@ -992,6 +1000,8 @@ model TaskSubmission {
   reviewedAt    DateTime?
   reviewComment String?
 
+  editedAt      DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1019,6 +1029,27 @@ model TaskSubmissionFile {
 
   @@index([submissionId])
   @@map("task_submission_files")
+}
+
+model TaskSubmissionAuditEvent {
+  id           String                    @id @default(uuid())
+  taskId       String
+  submissionId String
+  action       TaskSubmissionAuditAction
+  actorId      String?
+  actorName    String
+  actorEmail   String
+  actorRole    MemberRole
+  before       Json
+  after        Json?
+  createdAt    DateTime                  @default(now())
+
+  task  Task            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor WorkItemMember? @relation("SubmissionAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([submissionId])
+  @@map("task_submission_audit_events")
 }
 
 //////////////////////
@@ -1495,4 +1526,17 @@ model Message {
   @@index([groupId, createdAt])
   @@index([entityType, entityId])
   @@map("messages")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+  @@map("push_subscriptions")
 }

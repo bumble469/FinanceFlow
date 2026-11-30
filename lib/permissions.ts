@@ -382,3 +382,26 @@ export function canAssignRole(actingRole: PlanRole, targetRole: PlanRole): boole
   }
   return true;
 }
+
+/**
+ * Who can touch a task submission (used by both the UI and the API so they agree):
+ *  - the person who submitted it: edit + remove
+ *  - a MANAGER of the task's department: edit someone else's submission
+ *  - OWNER / ADMIN, for someone else's submission: remove only
+ *  - everyone else (including other assignees of the same task): nothing
+ * Admins who submitted work themselves fall under the first rule.
+ */
+export function getSubmissionRights(opts: {
+  role: string;
+  isOwnSubmission: boolean;
+  inDepartment: boolean;
+}): { canEdit: boolean; canRemove: boolean } {
+  const { role, isOwnSubmission, inDepartment } = opts;
+
+  if (isOwnSubmission) return { canEdit: true, canRemove: true };
+  if (role === "MANAGER" && inDepartment) return { canEdit: true, canRemove: false };
+  if (role === "OWNER" || role === "ADMIN") {
+    return { canEdit: false, canRemove: true };
+  }
+  return { canEdit: false, canRemove: false };
+}

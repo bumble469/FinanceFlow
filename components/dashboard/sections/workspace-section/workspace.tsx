@@ -31,13 +31,17 @@ import {
   Video,
   UserPlus,
   UserMinus,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { useSnackbar } from "@/lib/useSnackbar";
-import { getPermissions, type PlanPermissions } from "@/lib/permissions";
+import { getPermissions, getSubmissionRights, type PlanPermissions } from "@/lib/permissions";
 import { RequestExtensionDialog } from "@/components/shared/request-extension-dialog";
 import { DepartmentExtensionRequestsDialog } from "./components/department-extension-requests-dialog";
 import { SubmitWorkDialog } from "@/components/shared/submit-work-dialog";
 import { ReviewSubmissionDialog } from "@/components/shared/review-submission-dialog";
+import { EditSubmissionDialog } from "@/components/shared/edit-submission-dialog";
+import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { TaskRequirement } from "@/lib/types";
 
 // ─── types ───────────────────────────────────────────────────────────────
@@ -80,6 +84,9 @@ type SubmissionFile = {
   fileType: "IMAGE" | "VIDEO" | "DOCUMENT";
   fileName: string;
   filePath: string;
+  fileSize: number;
+  mimeType: string;
+  createdAt: string;
 };
 
 type Submission = {
@@ -88,10 +95,37 @@ type Submission = {
   status: "PENDING" | "APPROVED" | "REJECTED";
   reviewComment: string | null;
   createdAt: string;
+  editedAt: string | null;
   reviewedAt: string | null;
-  submittedBy: { user: { name: string | null; email: string } };
+  submittedBy: { id: string; user: { name: string | null; email: string } };
   reviewedBy: { user: { name: string | null } } | null;
   files: SubmissionFile[];
+};
+
+type SubmissionAuditSnapshot = {
+  id: string;
+  submittedById: string;
+  submittedBy: { id: string; name: string | null; email: string };
+  description: string | null;
+  status: Submission["status"];
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  reviewComment: string | null;
+  editedAt: string | null;
+  createdAt: string;
+  files: SubmissionFile[];
+};
+
+type SubmissionAuditEvent = {
+  id: string;
+  submissionId: string;
+  action: "EDITED" | "REMOVED";
+  actorName: string;
+  actorEmail: string;
+  actorRole: string;
+  before: SubmissionAuditSnapshot;
+  after: SubmissionAuditSnapshot | null;
+  createdAt: string;
 };
 
 const EMOJI_OPTIONS = ["👍", "🔥", "✅", "❤️"];
@@ -124,6 +158,7 @@ export function Workspace({ planId }: { planId: string }) {
   const isAdminLevel = role === "OWNER" || role === "ADMIN" || role === "CO_ADMIN";
   const isManager = role === "MANAGER";
   const perms = getPermissions(currentPlanMeta);
+  const deptScope = currentPlanMeta?.departmentIds ?? null;
 
   const [departments, setDepartments] = useState<DeptCard[]>([]);
   const [loadingDepts, setLoadingDepts] = useState(true);
@@ -228,6 +263,8 @@ export function Workspace({ planId }: { planId: string }) {
           perms={perms}
           canAnnotate={canAnnotate}
           takeUpEnabled={canTakeUpSelf}
+          role={role}
+          deptScope={deptScope}
           show={show}
         />
       ) : !selectedDept ? (
@@ -252,6 +289,7 @@ export function Workspace({ planId }: { planId: string }) {
           memberId={myMemberId ?? currentPlanMeta?.memberId ?? undefined}
           isAdminLevel={isAdminLevel}
           takeUpEnabled={canTakeUpSelf}
+          deptScope={deptScope}
           onTaskUpdated={(updated) =>
             setTasks((prev) => prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)))
           }
@@ -271,6 +309,8 @@ function MyTasksView({
   perms,
   canAnnotate,
   takeUpEnabled,
+  role,
+  deptScope,
   show,
 }: {
   planId: string;
@@ -278,12 +318,15 @@ function MyTasksView({
   perms: PlanPermissions;
   canAnnotate: boolean;
   takeUpEnabled: boolean;
+  role: string;
+  deptScope: string[] | null;
   show: (msg: string, type?: "success" | "error") => void;
 }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"ALL" | "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED">("ALL");
   const [deptFilter, setDeptFilter] = useState("ALL");
+  const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
 
   const fetchMine = useCallback(async () => {
     setLoading(true);
@@ -336,50 +379,60 @@ function MyTasksView({
   const visible = tasks.filter(
     (t) => matchesStatus(t) && (deptFilter === "ALL" || t.departmentId === deptFilter)
   );
+  const tasksToShow = historyTaskId ? tasks.filter((task) => task.id === historyTaskId) : visible;
 
   const selectClass =
     "h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground cursor-pointer";
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          className={selectClass}
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-        >
-          <option value="ALL">All statuses</option>
-          <option value="TODO">Pending</option>
-          <option value="IN_PROGRESS">Ongoing</option>
-          <option value="REVIEW">In review / changes requested</option>
-          <option value="COMPLETED">Completed</option>
-        </select>
-        <select className={selectClass} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-          <option value="ALL">All departments</option>
-          {deptOptions.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <span className="text-xs text-muted-foreground">
-          {visible.length} of {tasks.length} task{tasks.length === 1 ? "" : "s"}
-        </span>
-      </div>
+      {!historyTaskId && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className={selectClass}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+          >
+            <option value="ALL">All statuses</option>
+            <option value="TODO">Pending</option>
+            <option value="IN_PROGRESS">Ongoing</option>
+            <option value="REVIEW">In review / changes requested</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
+          <select className={selectClass} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            <option value="ALL">All departments</option>
+            {deptOptions.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-muted-foreground">
+            {visible.length} of {tasks.length} task{tasks.length === 1 ? "" : "s"}
+          </span>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading your tasks...</p>
-      ) : visible.length === 0 ? (
+      ) : tasksToShow.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
-          {tasks.length === 0
-            ? takeUpEnabled
-              ? "You haven't taken up any tasks yet. Open a department and use \"Take up\" on a task."
-              : "Tasks an admin assigns to you will show up here."
-            : "No tasks match these filters."}
+          {historyTaskId
+            ? "This task is no longer available."
+            : tasks.length === 0
+              ? takeUpEnabled
+                ? "You haven't taken up any tasks yet. Open a department and use \"Take up\" on a task."
+                : "Tasks an admin assigns to you will show up here."
+              : "No tasks match these filters."}
+          {historyTaskId && (
+            <Button size="sm" variant="outline" className="mt-3 cursor-pointer" onClick={() => setHistoryTaskId(null)}>
+              Back to tasks
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {visible.map((task) => (
+          {tasksToShow.map((task) => (
             <div key={task.id} className="space-y-1">
               {task.departmentName && (
                 <p className="px-1 text-xs font-medium text-muted-foreground">{task.departmentName}</p>
@@ -394,6 +447,9 @@ function MyTasksView({
                 canSubmitWork={perms.canSubmitTaskWork(true)}
                 canApproveSubmission={perms.canApproveTaskSubmission(task.departmentId ?? "")}
                 isAssignedToMe={task.assignees.some((a) => a.workItemMemberId === memberId)}
+                myMemberId={memberId}
+                role={role}
+                deptScope={deptScope}
                 canTakeUp={takeUpEnabled}
                 canLeave
                 milestoneDueDate={
@@ -409,6 +465,9 @@ function MyTasksView({
                   setTasks((prev) => prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)))
                 }
                 onWorkflowChanged={fetchMine}
+                historyView={task.id === historyTaskId}
+                onViewHistory={() => setHistoryTaskId(task.id)}
+                onHistoryBack={() => setHistoryTaskId(null)}
                 show={show}
               />
             </div>
@@ -533,6 +592,7 @@ function DepartmentDetail({
   memberId,
   isAdminLevel,
   takeUpEnabled,
+  deptScope,
   onTaskUpdated,
   onRefreshTasks,
   show,
@@ -549,6 +609,7 @@ function DepartmentDetail({
   memberId?: string;
   isAdminLevel: boolean;
   takeUpEnabled: boolean;
+  deptScope: string[] | null;
   onTaskUpdated: (task: TaskItem) => void;
   onRefreshTasks: () => void;
   show: (msg: string, type?: "success" | "error") => void;
@@ -556,9 +617,14 @@ function DepartmentDetail({
   const [statusChangeFor, setStatusChangeFor] = useState<{ task: TaskItem; newStatus: TaskStatus } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [taskFilter, setTaskFilter] = useState<"all" | "mine">("all");
+  const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
 
   const isAssignedToMe = (t: TaskItem) => t.assignees.some((a) => a.workItemMemberId === memberId);
-  const visibleTasks = taskFilter === "mine" ? tasks.filter(isAssignedToMe) : tasks;
+  const visibleTasks = historyTaskId
+    ? tasks.filter((task) => task.id === historyTaskId)
+    : taskFilter === "mine"
+      ? tasks.filter(isAssignedToMe)
+      : tasks;
 
   const handleConfirmStatusChange = async () => {
     if (!statusChangeFor) return;
@@ -598,7 +664,7 @@ function DepartmentDetail({
         </div>
       </div>
 
-      {isAdminLevel && (
+      {!historyTaskId && isAdminLevel && (
         <div className="inline-flex rounded-lg border border-border bg-muted/30 p-1">
           {([
             { key: "all", label: "All tasks" },
@@ -625,11 +691,18 @@ function DepartmentDetail({
         <p className="text-sm text-muted-foreground">Loading tasks...</p>
       ) : visibleTasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
-          {isMember
-            ? "No tasks assigned to you here yet."
-            : taskFilter === "mine"
-              ? "You haven't taken up any tasks in this department."
-              : "No tasks in this department yet."}
+          {historyTaskId
+            ? "This task is no longer available."
+            : isMember
+              ? "No tasks assigned to you here yet."
+              : taskFilter === "mine"
+                ? "You haven't taken up any tasks in this department."
+                : "No tasks in this department yet."}
+          {historyTaskId && (
+            <Button size="sm" variant="outline" className="mt-3 cursor-pointer" onClick={() => setHistoryTaskId(null)}>
+              Back to tasks
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -654,10 +727,16 @@ function DepartmentDetail({
               }
               onRequestStatusChange={(newStatus) => setStatusChangeFor({ task, newStatus })}
               isAssignedToMe={isAssignedToMe(task)}
+              myMemberId={memberId}
+              role={role}
+              deptScope={deptScope}
               canTakeUp={isAdminLevel && takeUpEnabled}
               canLeave={isAdminLevel}
               onTaskUpdated={onTaskUpdated}
               onWorkflowChanged={onRefreshTasks}
+              historyView={task.id === historyTaskId}
+              onViewHistory={() => setHistoryTaskId(task.id)}
+              onHistoryBack={() => setHistoryTaskId(null)}
               show={show}
             />
           ))}
@@ -691,6 +770,54 @@ function DepartmentDetail({
 
 // ─── Task card ───────────────────────────────────────────────────────────
 
+function SubmissionAuditSnapshotDetails({
+  label,
+  snapshot,
+}: {
+  label: string;
+  snapshot: SubmissionAuditSnapshot;
+}) {
+  return (
+    <div className="space-y-1 rounded-md bg-muted/30 p-2">
+      <p className="font-medium text-foreground">
+        {label} · {snapshot.status}
+      </p>
+      <p className="text-muted-foreground">
+        Submitted by {snapshot.submittedBy.name || snapshot.submittedBy.email} on{" "}
+        {new Date(snapshot.createdAt).toLocaleString()}
+      </p>
+      <p className="text-foreground">{snapshot.description || "No description"}</p>
+      {snapshot.files.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {snapshot.files.map((file) => (
+            <a
+              key={file.id}
+              href={file.filePath}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 hover:bg-muted/50"
+            >
+              {file.fileType === "IMAGE" ? (
+                <ImageIcon className="h-3 w-3" />
+              ) : file.fileType === "VIDEO" ? (
+                <Video className="h-3 w-3" />
+              ) : (
+                <FileText className="h-3 w-3" />
+              )}
+              {file.fileName}
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">No evidence files</p>
+      )}
+      {snapshot.reviewComment && (
+        <p className="text-muted-foreground italic">Review note: "{snapshot.reviewComment}"</p>
+      )}
+    </div>
+  );
+}
+
 function TaskCard({
   task,
   planId,
@@ -703,6 +830,12 @@ function TaskCard({
   milestoneDueDate,
   onRequestStatusChange,
   isAssignedToMe,
+  myMemberId,
+  role,
+  deptScope,
+  historyView,
+  onViewHistory,
+  onHistoryBack,
   canTakeUp,
   canLeave,
   onTaskUpdated,
@@ -720,6 +853,12 @@ function TaskCard({
   milestoneDueDate?: string;
   onRequestStatusChange: (status: TaskStatus) => void;
   isAssignedToMe: boolean;
+  myMemberId?: string;
+  role: string;
+  deptScope: string[] | null;
+  historyView: boolean;
+  onViewHistory: () => void;
+  onHistoryBack: () => void;
   canTakeUp: boolean;
   canLeave: boolean;
   onTaskUpdated: (task: TaskItem) => void;
@@ -730,8 +869,8 @@ function TaskCard({
   const [noteText, setNoteText] = useState("");
   const [submittingNote, setSubmittingNote] = useState(false);
 
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [submissionAuditEvents, setSubmissionAuditEvents] = useState<SubmissionAuditEvent[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
 
   const isDone = task.status === "DONE" || task.status === "COMPLETED";
@@ -753,17 +892,14 @@ function TaskCard({
     }
   };
 
-  useEffect(() => {
-    if (canApproveSubmission && task.status === "SUBMITTED") fetchSubmissions();
-  }, [task.status]);
-
   const fetchSubmissions = async () => {
     setLoadingSubmissions(true);
     try {
       const res = await authClient.request(
-        `/api/plan/${planId}/departments/${deptId}/tasks/${task.id}/submissions`
+        `/api/plan/${planId}/departments/${deptId}/tasks/${task.id}/submissions${historyView ? "?includeAudit=1" : ""}`
       );
       setSubmissions(res.data.data || []);
+      setSubmissionAuditEvents(res.data.auditEvents || []);
     } catch (err) {
       console.error("Failed to fetch submissions:", err);
     } finally {
@@ -771,12 +907,13 @@ function TaskCard({
     }
   };
 
-  const toggleHistory = () => {
-    const next = !historyOpen;
-    setHistoryOpen(next);
-    if (next) fetchSubmissions();
-  };
+  useEffect(() => {
+    if (historyView || task.status === "SUBMITTED" || task.status === "CHANGES_REQUESTED") {
+      fetchSubmissions();
+    }
+  }, [historyView, canApproveSubmission, task.status]);
 
+  const latestSubmission = submissions[0];
   const pendingSubmission = submissions.find((s) => s.status === "PENDING");
 
   const handleAddNote = async () => {
@@ -798,19 +935,169 @@ function TaskCard({
     }
   };
 
+  const myReaction = myMemberId ? task.reactions.find((r) => r.authorId === myMemberId) : undefined;
+
+  // Tap a different emoji to switch your reaction, tap the same one again to remove it
   const handleReact = async (emoji: string) => {
     try {
+      if (myReaction?.emoji === emoji) {
+        await authClient.request(`/api/plan/${planId}/my-work/tasks/${task.id}/reactions`, {
+          method: "DELETE",
+        });
+        onTaskUpdated({ ...task, reactions: task.reactions.filter((r) => r.authorId !== myMemberId) });
+        return;
+      }
+
       const res = await authClient.request(`/api/plan/${planId}/my-work/tasks/${task.id}/reactions`, {
         method: "PUT",
         data: { emoji },
       });
       const withoutMine = task.reactions.filter((r) => r.authorId !== res.data.data.authorId);
       onTaskUpdated({ ...task, reactions: [...withoutMine, res.data.data] });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to react:", err);
-      show("Failed to react", "error");
+      show(err?.response?.data?.error || "Failed to react", "error");
     }
   };
+
+  // ── submission edit / remove ──────────────────────────────────────────
+  const [removeTarget, setRemoveTarget] = useState<Submission | null>(null);
+
+  const submissionRights = (s: Submission) =>
+    getSubmissionRights({
+      role,
+      isOwnSubmission: !!myMemberId && s.submittedBy.id === myMemberId,
+      inDepartment: role === "MANAGER" && (deptScope === null || deptScope.includes(deptId)),
+    });
+
+  const handleRemoveSubmission = async (s: Submission) => {
+    try {
+      await authClient.request(
+        `/api/plan/${planId}/departments/${deptId}/tasks/${task.id}/submissions/${s.id}`,
+        { method: "DELETE" }
+      );
+      show("Submission removed", "success");
+      await fetchSubmissions();
+      onWorkflowChanged(); // the task status may have moved back
+    } catch (err: any) {
+      show(err?.response?.data?.error || "Failed to remove submission", "error");
+    }
+  };
+
+  if (historyView) {
+    return (
+      <section className="rounded-xl border border-border bg-card p-4 space-y-4">
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={onHistoryBack}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to tasks
+          </button>
+          <h3 className="text-base font-semibold text-foreground">{task.title} history</h3>
+        </div>
+        <div className="space-y-2 border-t border-border pt-3">
+          <p className="text-sm font-medium text-foreground">Submission History</p>
+          {loadingSubmissions ? (
+            <p className="text-sm text-muted-foreground">Loading...</p>
+          ) : (
+            <div className="space-y-4">
+              {submissionAuditEvents.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Changes</p>
+                  {submissionAuditEvents.map((event) => (
+                    <div key={event.id} className="rounded-lg border border-border p-3 space-y-2 text-xs">
+                      <p className="font-medium text-foreground">
+                        {event.action === "EDITED" ? "Edited" : "Removed"} by{" "}
+                        {event.actorName || event.actorEmail} ({event.actorRole}) ·{" "}
+                        {new Date(event.createdAt).toLocaleString()}
+                      </p>
+                      <SubmissionAuditSnapshotDetails
+                        label={event.action === "EDITED" ? "Before edit" : "Removed submission"}
+                        snapshot={event.before}
+                      />
+                      {event.action === "EDITED" && event.after && (
+                        <SubmissionAuditSnapshotDetails label="After edit" snapshot={event.after} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Current submissions</p>
+                {submissions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {submissionAuditEvents.length > 0
+                      ? "No current submissions. Removed submissions remain in the change history above."
+                      : "No submissions yet."}
+                  </p>
+                ) : (
+                  submissions.map((s) => (
+                    <div key={s.id} className="rounded-lg border border-border p-3 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-foreground">
+                          {s.submittedBy.user.name || s.submittedBy.user.email}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 font-medium",
+                            s.status === "PENDING"
+                              ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+                              : s.status === "APPROVED"
+                                ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                                : "bg-red-500/10 text-red-600 dark:text-red-400"
+                          )}
+                        >
+                          {s.status}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">
+                        {new Date(s.createdAt).toLocaleString()}
+                        {s.editedAt && <span> · Edited {new Date(s.editedAt).toLocaleString()}</span>}
+                      </p>
+                      {s.description && <p className="text-foreground">{s.description}</p>}
+                      {s.files.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {s.files.map((f) => (
+                            <a
+                              key={f.id}
+                              href={f.filePath}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 hover:bg-muted/50"
+                            >
+                              {f.fileType === "IMAGE" ? (
+                                <ImageIcon className="h-3 w-3" />
+                              ) : f.fileType === "VIDEO" ? (
+                                <Video className="h-3 w-3" />
+                              ) : (
+                                <FileText className="h-3 w-3" />
+                              )}
+                              {f.fileName}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      {s.reviewComment && (
+                        <p className="text-muted-foreground italic">"{s.reviewComment}"</p>
+                      )}
+                      {s.reviewedBy && (
+                        <p className="text-muted-foreground">
+                          Reviewed by {s.reviewedBy.user.name} on {s.reviewedAt && new Date(s.reviewedAt).toLocaleDateString()}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -980,6 +1267,41 @@ function TaskCard({
                 </Button>
               )
             )}
+            {latestSubmission && (
+              <>
+                {latestSubmission.status === "PENDING" && submissionRights(latestSubmission).canEdit && (
+                  <EditSubmissionDialog
+                    planId={planId}
+                    deptId={deptId}
+                    taskId={task.id}
+                    taskTitle={task.title}
+                    submission={latestSubmission}
+                    requirement={task.requirement}
+                    onUpdated={() => {
+                      fetchSubmissions();
+                      onWorkflowChanged();
+                    }}
+                    trigger={
+                      <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs cursor-pointer text-muted-foreground">
+                        <Pencil className="h-3 w-3" />
+                        Edit Submission
+                      </Button>
+                    }
+                  />
+                )}
+                {latestSubmission.status !== "APPROVED" && submissionRights(latestSubmission).canRemove && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 gap-1 px-2 text-xs cursor-pointer text-muted-foreground hover:text-destructive"
+                    onClick={() => setRemoveTarget(latestSubmission)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Remove Submission
+                  </Button>
+                )}
+              </>
+            )}
           </div>
           <div className="flex gap-1">
             {canAnnotate && (
@@ -988,9 +1310,14 @@ function TaskCard({
                 {task.notes.length > 0 ? `${task.notes.length} note${task.notes.length > 1 ? "s" : ""}` : "Notes"}
               </Button>
             )}
-            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs cursor-pointer text-muted-foreground gap-1" onClick={toggleHistory}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-xs cursor-pointer text-muted-foreground gap-1"
+              onClick={onViewHistory}
+            >
               <History className="h-3 w-3" />
-              History
+              View History
             </Button>
           </div>
         </div>
@@ -1000,7 +1327,14 @@ function TaskCard({
       {(task.reactions.length > 0 || canAnnotate) && (
         <div className="flex items-center gap-1.5 flex-wrap">
           {task.reactions.map((r) => (
-            <span key={r.id} title={r.authorName ?? ""} className="rounded-full bg-muted/50 px-2 py-0.5 text-xs">
+            <span
+              key={r.id}
+              title={r.authorName ?? ""}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-xs",
+                r.authorId === myMemberId ? "bg-primary/15 ring-1 ring-primary/40" : "bg-muted/50"
+              )}
+            >
               {r.emoji}
             </span>
           ))}
@@ -1009,8 +1343,14 @@ function TaskCard({
               {EMOJI_OPTIONS.map((emoji) => (
                 <button
                   key={emoji}
+                  type="button"
+                  aria-pressed={myReaction?.emoji === emoji}
+                  title={myReaction?.emoji === emoji ? "Remove your reaction" : "React"}
                   onClick={() => handleReact(emoji)}
-                  className="rounded-full px-1.5 py-0.5 text-sm hover:bg-muted/60 transition-colors"
+                  className={cn(
+                    "cursor-pointer rounded-full px-1.5 py-0.5 text-sm hover:bg-muted/60 transition-colors",
+                    myReaction?.emoji === emoji && "bg-primary/15"
+                  )}
                 >
                   {emoji}
                 </button>
@@ -1049,73 +1389,18 @@ function TaskCard({
         </div>
       )}
 
-      {/* Submission History */}
-      {historyOpen && (
-        <div className="space-y-2 pt-2 border-t border-border">
-          <p className="text-xs font-medium text-muted-foreground">Submission History</p>
-          {loadingSubmissions ? (
-            <p className="text-xs text-muted-foreground">Loading...</p>
-          ) : submissions.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No submissions yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {submissions.map((s) => (
-                <div key={s.id} className="rounded-lg border border-border p-3 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-foreground">
-                      {s.submittedBy.user.name || s.submittedBy.user.email}
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 font-medium",
-                        s.status === "PENDING"
-                          ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
-                          : s.status === "APPROVED"
-                            ? "bg-green-500/10 text-green-600 dark:text-green-400"
-                            : "bg-red-500/10 text-red-600 dark:text-red-400"
-                      )}
-                    >
-                      {s.status}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground">{new Date(s.createdAt).toLocaleString()}</p>
-                  {s.description && <p className="text-foreground">{s.description}</p>}
-                  {s.files.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {s.files.map((f) => (
-                        <a
-                          key={f.id}
-                          href={f.filePath}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 hover:bg-muted/50"
-                        >
-                          {f.fileType === "IMAGE" ? (
-                            <ImageIcon className="h-3 w-3" />
-                          ) : f.fileType === "VIDEO" ? (
-                            <Video className="h-3 w-3" />
-                          ) : (
-                            <FileText className="h-3 w-3" />
-                          )}
-                          {f.fileName}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                  {s.reviewComment && (
-                    <p className="text-muted-foreground italic">"{s.reviewComment}"</p>
-                  )}
-                  {s.reviewedBy && (
-                    <p className="text-muted-foreground">
-                      Reviewed by {s.reviewedBy.user.name} on {s.reviewedAt && new Date(s.reviewedAt).toLocaleDateString()}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <ConfirmDeleteDialog
+        open={!!removeTarget}
+        type="submission"
+        title="Remove submission"
+        description={`Remove ${removeTarget?.submittedBy.user.name || removeTarget?.submittedBy.user.email || "this"}'s submission and its files? This can't be undone.`}
+        setOpen={(o) => {
+          if (!o) setRemoveTarget(null);
+        }}
+        onConfirm={() => {
+          if (removeTarget) handleRemoveSubmission(removeTarget);
+        }}
+      />
     </div>
   );
 }

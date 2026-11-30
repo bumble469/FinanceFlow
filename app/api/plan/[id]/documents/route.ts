@@ -7,8 +7,6 @@ import { notify, getAllPlanUserIds } from "@/lib/notify";
 
 type Params = { params: Promise<{ id: string }> };
 
-// ── access resolver ───────────────────────────────────────────────────────────
-
 async function resolveAccess(planId: string, userId: string) {
   const account = await prisma.account.findUnique({ where: { userId } });
   const isOwner = account

@@ -144,7 +144,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     const [forSender] = await attachEntities(user.sub, [message]);
     const [forRecipient] = await attachEntities(recipientId, [message]);
 
-    emitToUser(recipientId, "chat:new-message", {
+    await emitToUser(recipientId, "chat:new-message", {
       conversationId,
       connectionId: conn.id,
       message: forRecipient,

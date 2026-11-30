@@ -1,12 +1,10 @@
-// Service Worker Self-Unregister
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener("push", (e) => {
+  const d = e.data?.json() ?? {};
+  e.waitUntil(self.registration.showNotification(d.title || "FinanceFlow", {
+    body: d.message, data: { url: d.url || "/" },
+  }));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    self.registration.unregister().then(() => {
-      return self.clients.matchAll();
-    })
-  );
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(clients.openWindow(e.notification.data.url));
 });

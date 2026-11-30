@@ -121,12 +121,12 @@ export async function POST(
   {
     params,
   }: {
-    params: {
+    params: Promise<{
       id: string;
       deptId: string;
       phaseId: string;
       taskId: string;
-    };
+    }>;
   }
 ) {
   try {
@@ -233,12 +233,12 @@ export async function DELETE(
   {
     params,
   }: {
-    params: {
+    params: Promise<{
       id: string;
       deptId: string;
       phaseId: string;
       taskId: string;
-    };
+    }>;
   }
 ) {
   try {

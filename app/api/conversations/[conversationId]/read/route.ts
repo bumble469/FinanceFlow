@@ -22,14 +22,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ co
     const conn = (conversation as any).connection;
     
     // 1. Tell YOUR other tabs to clear the unread badge
-    emitToUser(user.sub, "chat:read", { 
+    await emitToUser(user.sub, "chat:read", { 
       connectionId: conn.id 
     });
 
     if (count > 0) {
       // 2. Tell the OTHER user that you read their messages (for blue ticks)
       const otherUserId = conn.user1Id === user.sub ? conn.user2Id : conn.user1Id;
-      emitToUser(otherUserId, "chat:read", { 
+      await emitToUser(otherUserId, "chat:read", { 
         conversationId, 
         connectionId: conn.id,
         readBy: user.sub 
