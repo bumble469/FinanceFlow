@@ -20,7 +20,7 @@ export async function PATCH(_req: Request, { params }: { params: Promise<{ workI
     });
 
     // Clear the badge on this user's other open tabs/devices
-    emitToUser(user.sub, "group:read", { workItemId });
+    await emitToUser(user.sub, "group:read", { workItemId });
 
     return NextResponse.json({ success: true });
   } catch (err) {

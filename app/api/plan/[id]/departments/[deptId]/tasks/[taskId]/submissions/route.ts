@@ -3,16 +3,15 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { notify } from "@/lib/notify";
 import { randomUUID } from "crypto";
-import { saveFile } from "@/lib/storage";
+import { saveFile, MAX_FILE_SIZE } from "@/lib/storage";
+import { evidenceKindOf, countEvidence, validateSubmission } from "@/lib/submission-evidence";
 
 function evidenceTypeFor(mimeType: string): "IMAGE" | "VIDEO" | "DOCUMENT" {
-  if (mimeType.startsWith("image/")) return "IMAGE";
-  if (mimeType.startsWith("video/")) return "VIDEO";
-  return "DOCUMENT";
+  return evidenceKindOf(mimeType);
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string; deptId: string; taskId: string }> }
 ) {
   try {
@@ -26,16 +25,22 @@ export async function GET(
     if (!member) return NextResponse.json({ error: "Not a member of this plan" }, { status: 403 });
 
     const submissions = await prisma.taskSubmission.findMany({
-      where: { taskId },
+      where: { taskId, task: { workItemId } },
       include: {
-        submittedBy: { include: { user: { select: { name: true, email: true } } } },
-        reviewedBy: { include: { user: { select: { name: true } } } },
+        submittedBy: { select: { id: true, user: { select: { name: true, email: true } } } },
+        reviewedBy: { select: { id: true, user: { select: { name: true } } } },
         files: true,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
+    const auditEvents = req.nextUrl.searchParams.get("includeAudit") === "1"
+      ? await prisma.taskSubmissionAuditEvent.findMany({
+          where: { taskId, task: { workItemId } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        })
+      : [];
 
-    return NextResponse.json({ success: true, data: submissions });
+    return NextResponse.json({ success: true, data: submissions, auditEvents });
   } catch (error) {
     console.error("[GET .../submissions] Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -75,41 +80,22 @@ export async function POST(
 
     const formData = await req.formData();
     const description = (formData.get("description") as string | null)?.trim() || null;
-    const files = formData.getAll("files") as File[];
+    const files = (formData.getAll("files") as (File | string)[]).filter(
+      (f): f is File => typeof f !== "string"
+    );
 
-    const req_ = task.requirement;
-    if (req_) {
-      if (req_.requireDescription && !description) {
-        return NextResponse.json({ error: "A description is required for this task" }, { status: 400 });
-      }
+    if (files.some((f) => f.size > MAX_FILE_SIZE)) {
+      return NextResponse.json({ error: "Each file must be 4 MB or smaller" }, { status: 400 });
+    }
 
-      const imageCount = files.filter((f) => f.type.startsWith("image/")).length;
-      const videoCount = files.filter((f) => f.type.startsWith("video/")).length;
-      const docCount = files.length - imageCount - videoCount;
-
-      if (req_.requireImages) {
-        if (imageCount < (req_.minImages ?? 1)) {
-          return NextResponse.json(
-            { error: `At least ${req_.minImages ?? 1} image(s) required` },
-            { status: 400 }
-          );
-        }
-        if (req_.maxImages && imageCount > req_.maxImages) {
-          return NextResponse.json({ error: `No more than ${req_.maxImages} image(s) allowed` }, { status: 400 });
-        }
-      }
-      if (req_.requireVideo && videoCount < 1) {
-        return NextResponse.json({ error: "A video is required for this task" }, { status: 400 });
-      }
-      if (req_.requireDocument && docCount < 1) {
-        return NextResponse.json({ error: "A document/file is required for this task" }, { status: 400 });
-      }
-      if (!req_.allowMultipleEvidenceTypes) {
-        const typesUsed = [imageCount > 0, videoCount > 0, docCount > 0].filter(Boolean).length;
-        if (typesUsed > 1) {
-          return NextResponse.json({ error: "Only one type of evidence is allowed for this task" }, { status: 400 });
-        }
-      }
+    // Same rules the dialog checks — mandatory description / evidence types / counts.
+    const evidenceError = validateSubmission(
+      task.requirement,
+      description,
+      countEvidence(files.map((f) => evidenceKindOf(f.type)))
+    );
+    if (evidenceError) {
+      return NextResponse.json({ error: evidenceError }, { status: 400 });
     }
 
     const submission = await prisma.taskSubmission.create({

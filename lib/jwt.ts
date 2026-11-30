@@ -9,6 +9,10 @@ const JWT_REFRESH_SECRET = new TextEncoder().encode(
   process.env.JWT_REFRESH_SECRET
 );
 
+const SOCKET_TOKEN_SECRET = new TextEncoder().encode(
+  process.env.SOCKET_TOKEN_SECRET
+);
+
 export const ACCESS_TOKEN_TTL = 15 * 60 * 1000;
 export const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
 export const TWO_FA_PENDING_TTL = 5 * 60 * 1000;
@@ -200,4 +204,13 @@ export async function verifyEmailVerifyPendingToken(
   } catch {
     return null;
   }
+}
+
+export async function generateSocketToken(user: { sub: string; name?: string }) {
+  return new jose.SignJWT({ purpose: 'socket', name: user.name ?? 'Someone' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setSubject(user.sub)
+    .setIssuedAt()
+    .setExpirationTime('60s')
+    .sign(SOCKET_TOKEN_SECRET);
 }

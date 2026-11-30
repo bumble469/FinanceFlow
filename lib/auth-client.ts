@@ -182,7 +182,6 @@ class AuthClient {
     try {
       return await makeRequest();
     } catch (error: any) {
-      // 🔥 HANDLE 401
       if (error.response?.status === 401) {
         if (!this.refreshPromise) {
           this.refreshPromise = this.refresh().then((res) => {

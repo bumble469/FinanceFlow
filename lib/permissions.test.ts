@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getPermissions,
+  getSubmissionRights,
   DEFAULT_CO_ADMIN_PERMISSIONS,
   type CoAdminPermissions,
   type ManagerPermissions,
@@ -147,6 +148,38 @@ describe("canSubmitTaskWork — only the assignee", () => {
     const perms = getPermissions(meta({ role: "MEMBER" }));
     expect(perms.canSubmitTaskWork(true)).toBe(true);
     expect(perms.canSubmitTaskWork(false)).toBe(false);
+  });
+});
+
+describe("getSubmissionRights", () => {
+  it("lets a submitter edit and remove their own submission", () => {
+    expect(getSubmissionRights({ role: "MEMBER", isOwnSubmission: true, inDepartment: false })).toEqual({
+      canEdit: true,
+      canRemove: true,
+    });
+  });
+
+  it("lets department managers edit, but not remove, another person's submission", () => {
+    expect(getSubmissionRights({ role: "MANAGER", isOwnSubmission: false, inDepartment: true })).toEqual({
+      canEdit: true,
+      canRemove: false,
+    });
+  });
+
+  it("lets only owners and admins remove another person's submission", () => {
+    for (const role of ["OWNER", "ADMIN"]) {
+      expect(getSubmissionRights({ role, isOwnSubmission: false, inDepartment: false })).toEqual({
+        canEdit: false,
+        canRemove: true,
+      });
+    }
+
+    for (const role of ["CO_ADMIN", "CO_MANAGER", "MEMBER"]) {
+      expect(getSubmissionRights({ role, isOwnSubmission: false, inDepartment: false })).toEqual({
+        canEdit: false,
+        canRemove: false,
+      });
+    }
   });
 });
 

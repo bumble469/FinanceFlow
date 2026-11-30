@@ -10,6 +10,32 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    id: "2026-12-01-push-notifications-and-fewer-emails",
+    date: "2026-12-01",
+    title: "Push Notifications for Task, Department and Permission Updates",
+    tag: "Improved",
+    bullets: [
+      "Task assignments, completions, submissions and approvals, department assignments and permission changes now arrive as notifications instead of emails. Invitations, two-step codes and other major emails are unchanged.",
+      "In-app notifications still appear instantly in the bell, and realtime updates are unaffected.",
+      "Browser push notifications are being rolled out: you'll be able to enable them per device from Settings → General → Notifications. This is still in progress.",
+      "Document uploads in plans and work items will also notify members in-app and by push.",
+    ],
+  },
+  {
+    id: "2026-11-28-submission-edit-remove-and-fixes",
+    date: "2026-11-28",
+    title: "Edit & Remove Task Submissions, Reaction and Requirement Fixes",
+    tag: "Improved",
+    bullets: [
+      "Latest submission edit and removal controls are on the task card; earlier submissions remain available in read-only history. Edits are checked against task requirements and show an updated date and time.",
+      "Submitters can edit or remove their own latest submission. Department managers can edit another person's latest submission; only owners and admins can remove another person's submission.",
+      "Task history now preserves before-and-after submission content and evidence, plus who edited or removed it and when.",
+      "Removing a submission moves the task back to the right status so it can be submitted again.",
+      "Fixed task reactions not working for plan owners; tap your reaction again to remove it. Task notes had the same issue and are fixed too.",
+      "Fixed the submission dialog saying a task had no mandatory requirements when it did — requirements set while creating event tasks weren't being saved. The message is now clearer too.",
+    ],
+  },
+  {
     id: "2026-11-21-task-management-and-chat-updates",
     date: "2026-11-21",
     title: "Task Management & Chat Updates",

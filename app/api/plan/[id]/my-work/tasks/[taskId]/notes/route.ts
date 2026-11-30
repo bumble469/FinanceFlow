@@ -10,7 +10,14 @@ async function resolveAccess(planId: string, userId: string) {
     ? !!(await prisma.workItem.findFirst({ where: { id: planId, accountId: account.id } }))
     : false;
 
-  if (isOwner) return { isOwner: true, role: "OWNER" as const, memberId: null as string | null };
+  if (isOwner) {
+    // the owner also has an ADMIN member row (created with the plan) — notes are stored against that
+    const ownerMember = await prisma.workItemMember.findFirst({
+      where: { workItemId: planId, userId },
+      select: { id: true },
+    });
+    return { isOwner: true, role: "OWNER" as const, memberId: (ownerMember?.id ?? null) as string | null };
+  }
 
   const member = await prisma.workItemMember.findFirst({
     where: { workItemId: planId, userId },
@@ -49,8 +56,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: "You don't have permission to add notes to this task" }, { status: 403 });
     }
 
-    if (access.isOwner) {
-      return NextResponse.json({ error: "Notes require a member record — please act as a member on this plan" }, { status: 400 });
+    if (!access.memberId) {
+      return NextResponse.json({ error: "Notes require a member record on this plan" }, { status: 400 });
     }
 
     const body = await req.json();
