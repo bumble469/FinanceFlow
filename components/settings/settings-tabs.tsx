@@ -13,7 +13,7 @@ import { authClient } from "@/lib/auth-client";
 import type { AccountSubscription, ConnectionPrefs } from "@/lib/types";
 import { DEFAULT_CONNECTION_PREFS } from "@/lib/types";
 import Link from "next/link";
-import { useFinancialStore } from "@/lib/store";
+import { PushToggle } from "@/components/settings/push-toggle";
 import { Switch } from "@/components/ui/switch";
 import { useSnackbar } from "@/lib/useSnackbar";
 import { useConnectionStore } from "@/lib/connection-store";
@@ -127,6 +127,17 @@ export function SettingsTabs() {
         <TabsContent value="general" className="space-y-10">
           <ProfileSection />
           <PreferencesSection />
+          <SettingsSection
+            title="Notifications"
+            description="Get task, department and permission updates as push notifications on this device."
+          >
+            <SettingsRow
+              label="Push notifications"
+              description="Enable once on each browser or device you use."
+            >
+              <PushToggle />
+            </SettingsRow>
+          </SettingsSection>
           <LogoutSection />
         </TabsContent>
 

@@ -91,7 +91,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ co
     });
 
     const otherUserId = connection!.user1Id === user.sub ? connection!.user2Id : connection!.user1Id;
-    emitToUser(otherUserId, "chat:context-changed", {
+    await emitToUser(otherUserId, "chat:context-changed", {
       conversationId: conversation.id,
       connectionId,
       activeWorkItemId: conversation.activeWorkItemId,

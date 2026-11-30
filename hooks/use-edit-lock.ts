@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { getSocket } from "@/lib/socket-client";
+import { getSocket, joinPlanRoom } from "@/lib/socket-client";
 import { useFinancialStore } from "@/lib/store";
 
 type ItemType = "task" | "phase" | "milestone" | "hardware" | "department" | "expense" | "income" | "ticketType" | "member" | "stall" | "note";
@@ -27,6 +27,7 @@ export function useEditLock(itemType: ItemType, itemId: string | null, isDialogO
     }
 
     const socket = getSocket();
+    const releasePlanRoom = joinPlanRoom(currentPlanId);
     let heartbeat: ReturnType<typeof setInterval>;
 
     socket.emit(
@@ -66,6 +67,7 @@ export function useEditLock(itemType: ItemType, itemId: string | null, isDialogO
         socket.emit("editing:leave", { planId: currentPlanId, itemType, itemId });
         joinedRef.current = false;
       }
+      releasePlanRoom();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDialogOpen, itemId, currentPlanId, allowMultipleEditing, itemType]);

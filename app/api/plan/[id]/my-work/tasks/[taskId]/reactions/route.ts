@@ -12,7 +12,14 @@ async function resolveAccess(planId: string, userId: string) {
     ? !!(await prisma.workItem.findFirst({ where: { id: planId, accountId: account.id } }))
     : false;
 
-  if (isOwner) return { isOwner: true, role: "OWNER" as const, memberId: null as string | null };
+  if (isOwner) {
+    // the owner also has an ADMIN member row (created with the plan) — reactions are stored against that
+    const ownerMember = await prisma.workItemMember.findFirst({
+      where: { workItemId: planId, userId },
+      select: { id: true },
+    });
+    return { isOwner: true, role: "OWNER" as const, memberId: (ownerMember?.id ?? null) as string | null };
+  }
 
   const member = await prisma.workItemMember.findFirst({
     where: { workItemId: planId, userId },
@@ -50,8 +57,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (!canNoteOrReact(access, task)) {
       return NextResponse.json({ error: "You don't have permission to react to this task" }, { status: 403 });
     }
-    if (access.isOwner) {
-      return NextResponse.json({ error: "Reactions require a member record" }, { status: 400 });
+    if (!access.memberId) {
+      return NextResponse.json({ error: "Reactions require a member record on this plan" }, { status: 400 });
     }
 
     const body = await req.json();
@@ -85,7 +92,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
     const { id: planId, taskId } = await params;
     const access = await resolveAccess(planId, user.sub);
-    if (!access || access.isOwner || !access.memberId) {
+    if (!access || !access.memberId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

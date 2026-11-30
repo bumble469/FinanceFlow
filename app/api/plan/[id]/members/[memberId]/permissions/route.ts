@@ -149,7 +149,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return updatedMember;
     });
     if (updated.userId) {
-      emitToUser(updated.userId, "plan:member-updated", {
+      await emitToUser(updated.userId, "plan:member-updated", {
         planId,
         memberId: updated.id,
         role: updated.role,
