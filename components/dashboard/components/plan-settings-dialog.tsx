@@ -155,28 +155,38 @@ export function PlanSettingsDialog({ open, onOpenChange, planId }: PlanSettingsD
   // reset each time the dialog opens
   useEffect(() => {
     if (!open) return;
-    setSection("general");
-    setName(currentPlanMeta?.name ?? "");
-    setDescription(currentPlanMeta?.description ?? "");
-    setConfirmText("");
+    queueMicrotask(() => {
+      setSection("general");
+      setName(currentPlanMeta?.name ?? "");
+      setDescription(currentPlanMeta?.description ?? "");
+      setConfirmText("");
+    });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open || !planId) return;
-    setLoadingEmailPref(true);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setLoadingEmailPref(true);
+    });
     authClient
       .request(`/api/plan/${planId}/email-preference`)
-      .then((res) => setReceivingEmails(res.data.receiving))
+      .then((res) => { if (!cancelled) setReceivingEmails(res.data.receiving); })
       .catch((err) => console.error("Failed to fetch email preference:", err))
-      .finally(() => setLoadingEmailPref(false));
+      .finally(() => { if (!cancelled) setLoadingEmailPref(false); });
+    return () => { cancelled = true; };
   }, [open, planId]);
 
   useEffect(() => {
-    setAllowMultipleEditing(currentPlanMeta?.allowMultipleEditing ?? true);
+    queueMicrotask(() => {
+      setAllowMultipleEditing(currentPlanMeta?.allowMultipleEditing ?? true);
+    });
   }, [currentPlanMeta?.allowMultipleEditing]);
 
   useEffect(() => {
-    setAllowAdminTakeUp(currentPlanMeta?.allowAdminTakeUpTasks ?? false);
+    queueMicrotask(() => {
+      setAllowAdminTakeUp(currentPlanMeta?.allowAdminTakeUpTasks ?? false);
+    });
   }, [currentPlanMeta?.allowAdminTakeUpTasks]);
 
   // ── handlers ────────────────────────────────────────────────────────────────

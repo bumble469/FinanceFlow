@@ -21,10 +21,12 @@ export default function PlanDashboardPage() {
     if (!planId) return;
 
     let cancelled = false;
-    setLoading(true);
-    setNotFound(false);
 
     const init = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoading(true);
+      setNotFound(false);
       try {
         setCurrentPlanId(planId);
         const res = await authClient.request(`/api/plan/${planId}`, {

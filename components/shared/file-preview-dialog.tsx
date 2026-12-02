@@ -35,9 +35,11 @@ export function FilePreviewDialog({
     if (!file) return;
     let cancelled = false;
     let url: string | null = null;
-    setObjectUrl(null); setData(null); setError(null); setActiveSheet(0);
 
     (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setObjectUrl(null); setData(null); setError(null); setActiveSheet(0);
       try {
         const res = await authClient.request(file.url, { method: "GET", responseType: "blob" });
         const blob: Blob = res.data;

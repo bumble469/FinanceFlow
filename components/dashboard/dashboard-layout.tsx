@@ -140,7 +140,7 @@ export function DashboardLayout({ planId, initialSection }: DashboardLayoutProps
         </div>
 
         <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
-          <div className="mx-auto max-w-7xl p-6 lg:p-8">{renderSection()}</div>
+          <div className="mx-auto max-w-7xl p-3 sm:p-6 lg:p-8">{renderSection()}</div>
         </main>
       </div>
     </div>

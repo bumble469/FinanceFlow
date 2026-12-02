@@ -46,7 +46,14 @@ export function RequestHardwareDialog({ open, onOpenChange, departments, stalls,
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { if (open) { setForm(EMPTY); setError(""); } }, [open]);
+  useEffect(() => {
+    if (open) {
+      queueMicrotask(() => {
+        setForm(EMPTY);
+        setError("");
+      });
+    }
+  }, [open]);
 
   const set = <K extends keyof typeof EMPTY>(key: K, val: (typeof EMPTY)[K]) =>
     setForm((f) => ({ ...f, [key]: val }));

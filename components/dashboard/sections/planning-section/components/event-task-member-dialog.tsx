@@ -47,7 +47,13 @@ export function EventTaskMembersDialog({ open, onOpenChange, workItemId, deptId,
     }
   };
 
-  useEffect(() => { if (open) fetchData(); }, [open]);
+  useEffect(() => {
+    if (open) {
+      queueMicrotask(() => {
+        void fetchData();
+      });
+    }
+  }, [open]);
 
   const assignMember = async (workItemMemberId: string) => {
     try {

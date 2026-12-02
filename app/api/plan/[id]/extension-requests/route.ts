@@ -29,7 +29,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     let departmentId: string | null = null;
     let currentDueDate: Date | null = null;
-    let isAssignedToMe = false;
+    const isAssignedToMe = false;
 
     if (targetType === "TASK") {
       const linkedMilestone = await prisma.milestoneTask.findFirst({

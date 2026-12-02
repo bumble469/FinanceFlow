@@ -203,7 +203,9 @@ export function Workspace({ planId }: { planId: string }) {
   }, [planId]);
 
   useEffect(() => {
-    fetchDepartments();
+    queueMicrotask(() => {
+      void fetchDepartments();
+    });
   }, [fetchDepartments]);
 
   const openDepartment = (dept: DeptCard) => {
@@ -341,7 +343,9 @@ function MyTasksView({
   }, [planId]);
 
   useEffect(() => {
-    fetchMine();
+    queueMicrotask(() => {
+      void fetchMine();
+    });
   }, [fetchMine]);
 
   const changeStatus = async (task: TaskItem, newStatus: TaskStatus) => {
@@ -909,7 +913,9 @@ function TaskCard({
 
   useEffect(() => {
     if (historyView || task.status === "SUBMITTED" || task.status === "CHANGES_REQUESTED") {
-      fetchSubmissions();
+      queueMicrotask(() => {
+        void fetchSubmissions();
+      });
     }
   }, [historyView, canApproveSubmission, task.status]);
 

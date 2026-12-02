@@ -205,9 +205,11 @@ export function GroupPanel({ workItemId, onBack, onRead }: GroupPanelProps) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoading(true);
       try {
         const [headerRes, msgRes] = await Promise.all([
           authClient.request(`/api/groups/${workItemId}`, { method: "GET" }),

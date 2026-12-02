@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Department, Task, TaskRequirement } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Plus, ChevronRight } from "lucide-react";
@@ -40,11 +40,8 @@ export function EventDepartmentDetailView({
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  useEffect(() => { fetchTasks(); }, [dept.id]);
-
-  const fetchTasks = async () => {
+  const fetchTasks = useCallback(async () => {
     if (!currentPlanId) return;
-    setLoading(true);
     try {
       const res = await authClient.request(`/api/plan/${currentPlanId}/departments/${dept.id}/tasks`);
       setTasks(res.data);
@@ -53,7 +50,23 @@ export function EventDepartmentDetailView({
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentPlanId, dept.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentPlanId) return;
+    (async () => {
+      try {
+        const res = await authClient.request(`/api/plan/${currentPlanId}/departments/${dept.id}/tasks`);
+        if (!cancelled) setTasks(res.data);
+      } catch (err) {
+        console.error("Fetch tasks failed:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentPlanId, dept.id]);
 
   const createTask = async (data: { title: string; description?: string; dueDate?: string; requirement: TaskRequirement }) => {
     if (!currentPlanId) return;

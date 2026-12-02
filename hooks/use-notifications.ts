@@ -35,7 +35,7 @@ export function useNotifications(planId?: string) {
       });
       if (scope === "GENERAL") setGeneral(res.data.data.items);
       else setPersonal(res.data.data.items);
-      
+
       setUnreadCount(res.data.data.unreadCount);
       setUnreadGeneral(res.data.data.unreadGeneral);
       setUnreadPersonal(res.data.data.unreadPersonal);
@@ -61,20 +61,22 @@ export function useNotifications(planId?: string) {
   }, [baseUrl]);
 
   useEffect(() => {
-    refreshUnreadCount();
+    queueMicrotask(() => {
+      void refreshUnreadCount();
+    });
     const socket = getSocket();
 
     function handleNew(payload: { workItemId?: string; scope: "GENERAL" | "PERSONAL" }) {
       // If we are in a Plan context, ignore global notifications or notifications for other plans
       if (planId && payload.workItemId !== planId) return;
-      
+
       // If we are in a Global context, ignore plan-specific notifications
       if (!planId && payload.workItemId) return;
 
       setUnreadCount((c) => c + 1);
       if (payload.scope === "GENERAL") setUnreadGeneral((c) => c + 1);
       else setUnreadPersonal((c) => c + 1);
-      
+
       // prepend into whichever tab it belongs to, if already loaded
       if (payload.scope === "GENERAL") setGeneral((prev) => (prev.length ? [payload as any, ...prev] : prev));
       else setPersonal((prev) => (prev.length ? [payload as any, ...prev] : prev));
