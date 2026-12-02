@@ -25,7 +25,9 @@ export function ModuleDialog({
   );
 
   useEffect(() => {
-    if (open) setName(editingModule?.name ?? "");
+    if (open) {
+      queueMicrotask(() => setName(editingModule?.name ?? ""));
+    }
   }, [open, editingModule]);
 
   if (!open) return null;

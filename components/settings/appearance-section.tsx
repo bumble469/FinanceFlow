@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { SettingsSection, SettingsRow } from "@/components/settings/settings-layout";
@@ -51,11 +51,12 @@ const THEME_OPTIONS = [
   },
 ];
 
+const subscribeNoop = () => () => {};
+
 export function AppearanceSection() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
+  // false on the server / first hydration pass, true afterwards
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   return (
     <SettingsSection

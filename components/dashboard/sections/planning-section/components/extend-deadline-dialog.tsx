@@ -35,9 +35,11 @@ export function ExtendDeadlineDialog({
 
   useEffect(() => {
     if (open) {
-      setNewDueDate(currentDueDate ? currentDueDate.split("T")[0] : "");
-      setReason("");
-      setError(null);
+      queueMicrotask(() => {
+        setNewDueDate(currentDueDate ? currentDueDate.split("T")[0] : "");
+        setReason("");
+        setError(null);
+      });
     }
   }, [open, currentDueDate]);
 

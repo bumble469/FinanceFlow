@@ -98,9 +98,17 @@ function getCategoryIcon(cat: FileCategory) {
   }
 }
 
-function getDocIcon(doc: Doc) {
-  const cat = getCategory(doc);
-  return getCategoryIcon(cat);
+// Rendered as a real component (declared at module scope) so no component is created during render.
+function DocIcon({ doc, className }: { doc: Doc; className?: string }) {
+  switch (getCategory(doc)) {
+    case "notes": return <StickyNote className={className} />;
+    case "pdfs": return <FileText className={className} />;
+    case "images": return <Image className={className} />;
+    case "videos": return <Video className={className} />;
+    case "code": return <Code className={className} />;
+    case "documents": return <FileArchive className={className} />;
+    default: return <FilesIcon className={className} />;
+  }
 }
 
 function getDocColor(doc: Doc) {
@@ -151,42 +159,45 @@ function fmt(value: number, currency: string) {
 // Notes → plain text, docx/xlsx → download prompt only.
 
 function PreviewDialog({ doc, open, onClose }: { doc: Doc | null; open: boolean; onClose: () => void }) {
-  const [textContent, setTextContent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState<{ url: string; text: string } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
-  // Reset fullscreen when dialog closes
-  useEffect(() => {
-    if (!open) setFullscreen(false);
-  }, [open]);
+  const pt = doc ? getPreviewType(doc) : "none";
+
+  // code/csv files need their raw text fetched; notes already carry their content
+  const fetchUrl =
+    open && doc && pt === "text" && doc.type !== "note" && doc.fileUrl ? doc.fileUrl : null;
 
   useEffect(() => {
-    if (!open || !doc) { setTextContent(null); return; }
-    const pt = getPreviewType(doc);
+    if (!fetchUrl) return;
+    let cancelled = false;
+    fetch(fetchUrl)
+      .then((r) => r.text())
+      .catch(() => "Could not load file content.")
+      .then((text) => {
+        if (!cancelled) setFetched({ url: fetchUrl, text });
+      });
+    return () => { cancelled = true; };
+  }, [fetchUrl]);
 
-    // for notes, content is already in doc.content
-    if (pt === "text" && doc.type === "note") {
-      setTextContent(doc.content || "(empty note)");
-      return;
-    }
+  const loading = !!fetchUrl && fetched?.url !== fetchUrl;
+  const textContent: string | null =
+    doc?.type === "note"
+      ? doc.content || "(empty note)"
+      : fetchUrl && fetched?.url === fetchUrl
+        ? fetched.text
+        : null;
 
-    // for code/csv files, fetch the raw text
-    if (pt === "text" && doc.fileUrl) {
-      setLoading(true);
-      fetch(doc.fileUrl)
-        .then((r) => r.text())
-        .then(setTextContent)
-        .catch(() => setTextContent("Could not load file content."))
-        .finally(() => setLoading(false));
-    }
-  }, [open, doc]);
+  // Reset fullscreen as part of closing instead of in an effect
+  const handleClose = () => {
+    setFullscreen(false);
+    onClose();
+  };
 
   if (!doc) return null;
-  const pt = getPreviewType(doc);
-  const DocIcon = getDocIcon(doc);
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         showCloseButton={false}
         className={cn(
@@ -201,7 +212,7 @@ function PreviewDialog({ doc, open, onClose }: { doc: Doc | null; open: boolean;
         <DialogHeader className="shrink-0 px-4 pt-4 sm:px-5 sm:pt-5">
           <div className="flex items-center justify-between">
             <DialogTitle className="flex items-center gap-2 truncate pr-4">
-              <DocIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <DocIcon doc={doc} className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate text-sm sm:text-base">{doc.title}</span>
             </DialogTitle>
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -240,7 +251,7 @@ function PreviewDialog({ doc, open, onClose }: { doc: Doc | null; open: boolean;
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 cursor-pointer opacity-70 hover:opacity-100"
-                onClick={onClose}
+                onClick={handleClose}
                 title="Close"
               >
                 <X className="h-4 w-4" />
@@ -300,7 +311,7 @@ function PreviewDialog({ doc, open, onClose }: { doc: Doc | null; open: boolean;
 
           {pt === "none" && (
             <div className="flex flex-col items-center justify-center gap-3 p-8 sm:p-12 text-center">
-              <DocIcon className="h-10 w-10 text-muted-foreground/30" />
+              <DocIcon doc={doc} className="h-10 w-10 text-muted-foreground/30" />
               <div>
                 <p className="text-sm font-medium text-foreground">Preview not available</p>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -344,7 +355,6 @@ function DocCard({
   onEditNote: (d: Doc) => void;
   onDelete: (id: string) => void;
 }) {
-  const DocIcon = getDocIcon(doc);
   const colorClass = getDocColor(doc);
   const isNote = doc.type === "note";
   const pt = getPreviewType(doc);
@@ -352,7 +362,7 @@ function DocCard({
   return (
     <div className="group relative rounded-xl border border-border bg-card p-4 flex gap-3 hover:border-foreground/20 hover:shadow-sm transition-all">
       <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", colorClass.split(" ").slice(0, 1).join(" "))}>
-        <DocIcon className={cn("h-4 w-4", colorClass.split(" ").slice(1).join(" "))} />
+        <DocIcon doc={doc} className={cn("h-4 w-4", colorClass.split(" ").slice(1).join(" "))} />
       </div>
 
       <div className="min-w-0 flex-1">
@@ -558,7 +568,7 @@ function ReportPreview({ period, type }: { period: ReportPeriod; type: ReportTyp
 
 export function ReportsSection({ planId }: { planId: string }) {
   // ── store + permissions ──────────────────────────────────────────────────
-  const { currentPlanMeta, income, expenses, tasks, milestones, currency, teamMembers, budget } = useFinancialStore();
+  const { currentPlanMeta } = useFinancialStore();
   const permissions = getPermissions(currentPlanMeta);
 
   // ── tabs ─────────────────────────────────────────────────────────────────

@@ -183,7 +183,11 @@ export function HardwareSection({ planId, permissions }: { planId: string; permi
     }
   };
 
-  useEffect(() => { fetchAll(); }, [planId]);
+  useEffect(() => {
+    queueMicrotask(() => {
+      void fetchAll();
+    });
+  }, [planId]);
 
   const handleRequest = async (data: any) => {
     await authClient.request(`/api/plan/${planId}/hardware`, { method: "POST", data });

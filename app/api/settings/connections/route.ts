@@ -39,6 +39,9 @@ export async function PATCH(req: NextRequest) {
     if (typeof body.unreadBadgeEnabled === "boolean") {
       patch.unreadBadgeEnabled = body.unreadBadgeEnabled;
     }
+    if (typeof body.messagePushEnabled === "boolean") {
+      patch.messagePushEnabled = body.messagePushEnabled;
+    }
 
     if (Object.keys(patch).length === 0) {
       return NextResponse.json({ error: "No valid settings provided" }, { status: 400 });

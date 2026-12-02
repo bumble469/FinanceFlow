@@ -303,6 +303,8 @@ export function PlanningSection({ permissions }: { permissions: PlanPermissions 
   const [loadingExtensionRequests, setLoadingExtensionRequests] = useState(false);
   const [milestonePendingCounts, setMilestonePendingCounts] = useState<Record<string, number>>({});
 
+  const { show } = useSnackbar();
+
   const fetchMilestoneExtensionCounts = async () => {
     if (!currentPlanId) return;
     try {
@@ -331,12 +333,6 @@ export function PlanningSection({ permissions }: { permissions: PlanPermissions 
 
   // ── dept effects & handlers ──────────────────────────────────────────────
 
-  useEffect(() => { fetchDepartments(); }, [currentPlanId]);
-  useEffect(() => { if (activeDept) fetchPhases(activeDept.id); }, [activeDept]);
-  useEffect(() => { fetchMilestones(); fetchMilestoneExtensionCounts(); }, [currentPlanId]);
-
-  const { show } = useSnackbar();
-
   const fetchDepartments = async () => {
     if (!currentPlanId) return;
     try {
@@ -349,6 +345,43 @@ export function PlanningSection({ permissions }: { permissions: PlanPermissions 
       show("Failed to fetch departments", "error");
     }
   };
+
+  const fetchPhases = async (deptId: string) => {
+    if (!currentPlanId) return;
+    try {
+      const res = await authClient.request(`/api/plan/${currentPlanId}/departments/${deptId}/phases`);
+      useFinancialStore.getState().setModules(res.data.map((p: any) => ({ ...p })));
+    } catch (err) {
+      console.error("Fetch phases failed:", err);
+      show("Failed to fetch phases", "error");
+    }
+  };
+
+  const fetchMilestones = async () => {
+    if (!currentPlanId) return;
+    try {
+      const res = await authClient.request(`/api/plan/${currentPlanId}/milestones`);
+      useFinancialStore.getState().setMilestones(res.data ?? []);
+    } catch (err) {
+      console.error("Fetch milestones failed:", err);
+      show("Failed to fetch milestones", "error");
+    }
+  };
+
+  useEffect(() => { fetchDepartments(); }, [currentPlanId]);
+  useEffect(() => { if (activeDept) fetchPhases(activeDept.id); }, [activeDept]);
+  useEffect(() => {
+    fetchMilestones();
+    if (!currentPlanId) return;
+    (async () => {
+      try {
+        const res = await authClient.request(`/api/plan/${currentPlanId}/extension-requests/pending-counts`);
+        setMilestonePendingCounts(res.data.data.byMilestone || {});
+      } catch (err) {
+        console.error("Failed to fetch milestone extension counts:", err);
+      }
+    })();
+  }, [currentPlanId]);
 
   const createDepartment = async (id: string, name: string, budget: number) => {
     if (!currentPlanId) return;
@@ -384,17 +417,6 @@ export function PlanningSection({ permissions }: { permissions: PlanPermissions 
     } catch (err) {
       console.error("Delete failed:", err);
       show("Failed to delete department", "error");
-    }
-  };
-
-  const fetchPhases = async (deptId: string) => {
-    if (!currentPlanId) return;
-    try {
-      const res = await authClient.request(`/api/plan/${currentPlanId}/departments/${deptId}/phases`);
-      useFinancialStore.getState().setModules(res.data.map((p: any) => ({ ...p })));
-    } catch (err) {
-      console.error("Fetch phases failed:", err);
-      show("Failed to fetch phases", "error");
     }
   };
 
@@ -435,17 +457,6 @@ export function PlanningSection({ permissions }: { permissions: PlanPermissions 
     } catch (err) {
       console.error("Delete phase failed:", err);
       show("Failed to delete phase", "error");
-    }
-  };
-
-  const fetchMilestones = async () => {
-    if (!currentPlanId) return;
-    try {
-      const res = await authClient.request(`/api/plan/${currentPlanId}/milestones`);
-      useFinancialStore.getState().setMilestones(res.data ?? []);
-    } catch (err) {
-      console.error("Fetch milestones failed:", err);
-      show("Failed to fetch milestones", "error");
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -75,21 +75,7 @@ export function PlansPage() {
   const [refreshing, setRefreshing] = useState(false);
   const { show } = useSnackbar();
 
-  useEffect(() => {
-    fetchPlans();
-    authClient.request("/api/subscription")
-      .then((res) => setSubscription(res.data.data ?? null))
-      .catch((err) => console.error("Failed to fetch subscription:", err));
-  }, []);
-
-  useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("tab");
-    if (requested && ["my-plans", "collaborations", "invitations"].includes(requested)) {
-      setTab(requested);
-    }
-  }, []);
-
-  const fetchPlans = async (silent = false) => {
+  const fetchPlans = useCallback(async (silent = false) => {
     if (!silent) {
       setIsLoading(true);
       setError(null);
@@ -116,7 +102,41 @@ export function PlansPage() {
     } finally {
       if (!silent) setIsLoading(false);
     }
-  };
+  }, [show]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await authClient.request("/api/plan", {
+          method: "GET",
+        });
+        if (cancelled) return;
+        setPlans(data.data.myPlans.map(mapWorkItemToPlan));
+        setCollaborations(data.data.collaborations.map(mapWorkItemToPlan));
+        setInvitations(data.data.invitations);
+      } catch (err) {
+        if (cancelled) return;
+        const message = axios.isAxiosError(err)
+          ? err.response?.data?.error || "Failed to fetch plans"
+          : "Something went wrong";
+        setError(message);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    authClient.request("/api/subscription")
+      .then((res) => setSubscription(res.data.data ?? null))
+      .catch((err) => console.error("Failed to fetch subscription:", err));
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested && ["my-plans", "collaborations", "invitations"].includes(requested)) {
+      queueMicrotask(() => setTab(requested));
+    }
+  }, []);
 
   // reload plans, collaborations and invitations without the full-page loader
   const handleReload = async () => {

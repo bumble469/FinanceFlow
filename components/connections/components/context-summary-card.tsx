@@ -19,8 +19,12 @@ export function ContextSummaryCard({ conversationId, workItemId }: { conversatio
 
   useEffect(() => {
     let cancelled = false;
-    setData(null);
-    setExpanded(false);
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setData(null);
+        setExpanded(false);
+      }
+    });
     authClient
       .request(`/api/conversations/${conversationId}/context-summary`, {
         method: "GET",

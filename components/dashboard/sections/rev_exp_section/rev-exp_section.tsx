@@ -1213,7 +1213,9 @@ export function RevenueExpenseSection({ planId, permissions }: { planId: string;
   useEffect(() => {
     fetchExpense();
     fetchIncome();
-    fetchResourceCosts();
+    queueMicrotask(() => {
+      void fetchResourceCosts();
+    });
   }, [planId]);
 
   const [activeTab, setActiveTab] = useState<Tab>("income");

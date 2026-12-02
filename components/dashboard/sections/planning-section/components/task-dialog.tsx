@@ -57,15 +57,17 @@ export function TaskDialog({
 
   useEffect(() => {
     if (open) {
-      const t = editingTask?.title ?? "";
-      const d = editingTask?.description ?? "";
-      const due = toLocalInput(editingTask?.dueDate);
-      setTitle(t);
-      setDescription(d);
-      setDueDate(due);
-      setRequirement(editingTask?.requirement ?? DEFAULT_REQUIREMENT);
-      setShowRequirements(false);
-      originalRef.current = { title: t, description: d, dueDate: due };
+      queueMicrotask(() => {
+        const t = editingTask?.title ?? "";
+        const d = editingTask?.description ?? "";
+        const due = toLocalInput(editingTask?.dueDate);
+        setTitle(t);
+        setDescription(d);
+        setDueDate(due);
+        setRequirement(editingTask?.requirement ?? DEFAULT_REQUIREMENT);
+        setShowRequirements(false);
+        originalRef.current = { title: t, description: d, dueDate: due };
+      });
     }
   }, [open, editingTask]);
 

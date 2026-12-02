@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,14 +41,17 @@ export function NewBookingDialog({ open, onOpenChange, planId, ticketTypes, upiQ
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
 
-  useEffect(() => {
+  // Reset when the dialog opens (state adjusted during render instead of in an effect)
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setForm(EMPTY);
       setError("");
       setDuplicateWarning(null);
       setShowQr(false);
     }
-  }, [open]);
+  }
 
   const validateBaseForm = () => {
     if (!form.ticketTypeId) return "Select a ticket type";

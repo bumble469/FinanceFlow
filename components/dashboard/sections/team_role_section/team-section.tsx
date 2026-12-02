@@ -187,7 +187,9 @@ export function TeamSection({ planId, permissions }: { planId: string; permissio
   }, [planId, search, page]);
 
   useEffect(() => {
-    fetchTeamData();
+    queueMicrotask(() => {
+      void fetchTeamData();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planId, search, page]);
 

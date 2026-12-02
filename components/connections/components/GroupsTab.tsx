@@ -57,7 +57,9 @@ export function GroupsTab({ tab, onTabChange, isFullscreen = false }: GroupsTabP
   };
 
   useEffect(() => {
-    fetchGroups();
+    queueMicrotask(() => {
+      void fetchGroups();
+    });
   }, []);
 
   useEffect(() => {

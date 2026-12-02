@@ -17,6 +17,7 @@ import { PushToggle } from "@/components/settings/push-toggle";
 import { Switch } from "@/components/ui/switch";
 import { useSnackbar } from "@/lib/useSnackbar";
 import { useConnectionStore } from "@/lib/connection-store";
+import { enablePush } from "@/lib/push-client";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-IN", {
@@ -80,17 +81,13 @@ export function SettingsTabs() {
     };
   }, []);
 
-  /**
-   * Save one Connections preference. Optimistic update with rollback on error.
-   */
+
   const saveConnPref = async <K extends keyof ConnectionPrefs>(
     key: K,
     value: ConnectionPrefs[K]
   ) => {
     const previous = connPrefs;
     const updated = { ...connPrefs, [key]: value };
-    // Optimistic update in local state AND the global Zustand store so the
-    // ConnectionNotifier (which reads from the store) reacts immediately.
     setConnPrefs(updated);
     setStorePrefs(updated);
 
@@ -105,6 +102,21 @@ export function SettingsTabs() {
       setStorePrefs(previous);
       show("Failed to save setting. Please try again.", "error");
     }
+  };
+
+  const onToggleMessagePush = async (checked: boolean) => {
+    if (checked) {
+      const result = await enablePush();
+      if (result === "denied") {
+        show("Notifications are blocked in your browser settings", "error");
+        return;
+      }
+      if (result === "unsupported") {
+        show("Push isn't supported in this browser", "error");
+        return;
+      }
+    }
+    await saveConnPref("messagePushEnabled", checked);
   };
 
   return (
@@ -258,11 +270,23 @@ export function SettingsTabs() {
               />
             </SettingsRow>
 
+            <SettingsRow
+              action
+              label="Push notifications for messages"
+              description="Get a push notification for new chat messages. If someone @mentions you in a group, you're always notified, even with this off."
+            >
+              <Switch
+                className="cursor-pointer"
+                checked={connPrefs.messagePushEnabled}
+                disabled={loadingConnPrefs}
+                onCheckedChange={onToggleMessagePush}
+              />
+            </SettingsRow>
 
             <SettingsRow
               action
               label="Email Notifications"
-              description="Receive email for connection requests and messages."
+              description="Receive email for connection requests."
             >
               <Switch
                 className="cursor-pointer"

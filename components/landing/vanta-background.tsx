@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
 import Lightfall from './Lightfall'
 
 // Hoisted so Lightfall's effect doesn't rebuild the WebGL renderer on every render
 const STREAK_COLORS = ['#10b981', '#34d399', '#6ee7b7']
 
+const subscribeNoop = () => () => {}
+
 export function VantaBackground() {
   const { theme, resolvedTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  // false on the server / first hydration pass, true afterwards
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false)
 
   // next-themes can't know the theme on the server; wait to avoid a wrong-color flash
   if (!mounted) return null

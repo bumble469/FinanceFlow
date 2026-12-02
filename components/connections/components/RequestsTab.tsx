@@ -35,7 +35,9 @@ export function RequestsTab() {
   };
 
   useEffect(() => {
-    fetchRequests();
+    queueMicrotask(() => {
+      void fetchRequests();
+    });
   }, []);
 
   const handleAction = async (targetUserId: string, action: "accept" | "reject") => {

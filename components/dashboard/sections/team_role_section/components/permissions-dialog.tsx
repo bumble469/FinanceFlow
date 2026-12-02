@@ -118,9 +118,11 @@ export function PermissionsDialog({ open, onOpenChange, member, planId, onSaved 
 
   useEffect(() => {
     if (!open) return;
-    setCoAdminPerms({ ...DEFAULT_CO_ADMIN_PERMISSIONS, ...(member.permissions as any) });
-    setManagerPerms({ ...DEFAULT_MANAGER_PERMISSIONS, ...(member.permissions as any) });
-    setCoManagerPerms({ ...DEFAULT_CO_MANAGER_PERMISSIONS, ...(member.permissions as any) });
+    queueMicrotask(() => {
+      setCoAdminPerms({ ...DEFAULT_CO_ADMIN_PERMISSIONS, ...(member.permissions as any) });
+      setManagerPerms({ ...DEFAULT_MANAGER_PERMISSIONS, ...(member.permissions as any) });
+      setCoManagerPerms({ ...DEFAULT_CO_MANAGER_PERMISSIONS, ...(member.permissions as any) });
+    });
   }, [open, member]);
 
   const handleSave = async () => {

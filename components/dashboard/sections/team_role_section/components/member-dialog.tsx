@@ -67,6 +67,15 @@ type BudgetSnapshot = {
   departments: { id: string; name: string; budget: number; committed: number }[];
 };
 
+const EMPTY_FORM = {
+  id: "",
+  email: "",
+  name: "",
+  role: "" as AllowedRole | "",
+  departmentIds: [] as string[],
+  monthlyCost: "",
+};
+
 export function AddEditMemberDialog({
   open,
   planId,
@@ -94,25 +103,33 @@ export function AddEditMemberDialog({
   const [departmentCostShares, setDepartmentCostShares] = useState<Record<string, string>>({});
   const { locked, lockedByName, otherEditors } = useEditLock("member", initialData?.id ?? null, open && isEditMode);
 
-  useEffect(() => {
-    if (!open) return;
-
-    if (initialData) {
-      setFormData({
-        id: initialData.id,
-        email: initialData.email,
-        name: initialData.name,
-        role: initialData.role,
-        departmentIds: initialData.departmentIds,
-        monthlyCost: initialData.monthlyCost?.toString() ?? "",
-      });
-
-      setUserSelected(true);
-      setUsers([]);
-    } else {
-      resetForm();
+  // Populate / reset the form when the dialog opens or the edited member changes
+  // (state adjusted during render instead of in an effect)
+  const [prevKey, setPrevKey] = useState<{ open: boolean; initialData: Props["initialData"] }>({
+    open: false,
+    initialData: null,
+  });
+  if (prevKey.open !== open || prevKey.initialData !== initialData) {
+    setPrevKey({ open, initialData });
+    if (open) {
+      if (initialData) {
+        setFormData({
+          id: initialData.id,
+          email: initialData.email,
+          name: initialData.name,
+          role: initialData.role,
+          departmentIds: initialData.departmentIds,
+          monthlyCost: initialData.monthlyCost?.toString() ?? "",
+        });
+        setUserSelected(true);
+        setUsers([]);
+      } else {
+        setFormData(EMPTY_FORM);
+        setUserSelected(false);
+        setUsers([]);
+      }
     }
-  }, [open, initialData]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -130,13 +147,7 @@ export function AddEditMemberDialog({
   }, [open, planId, isEditMode, initialData]);
 
   useEffect(() => {
-    if (isEditMode) return;
-
-    if (!formData.email.trim()) {
-      setUsers([]);
-      setUserSelected(false);
-      return;
-    }
+    if (isEditMode || !formData.email.trim()) return;
 
     const timeout = setTimeout(async () => {
       try {
@@ -182,20 +193,17 @@ export function AddEditMemberDialog({
       return { ...prev, departmentIds: next };
     });
     setDepartmentCostShares((prev) => {
-      const { [deptId]: _, ...rest } = prev;
-      return prev[deptId] !== undefined ? rest : { ...prev, [deptId]: "" };
+      if (prev[deptId] !== undefined) {
+        const rest = { ...prev };
+        delete rest[deptId];
+        return rest;
+      }
+      return { ...prev, [deptId]: "" };
     });
   }
 
   const resetForm = () => {
-    setFormData({
-      id: "",
-      email: "",
-      name: "",
-      role: "",
-      departmentIds: [],
-      monthlyCost: "",
-    });
+    setFormData(EMPTY_FORM);
 
     setUsers([]);
     setUserSelected(false);
@@ -305,12 +313,17 @@ export function AddEditMemberDialog({
               <Input
                 placeholder="Search user by email"
                 value={formData.email}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const value = e.target.value;
                   setFormData((prev) => ({
                     ...prev,
-                    email: e.target.value,
-                  }))
-                }
+                    email: value,
+                  }));
+                  if (!value.trim()) {
+                    setUsers([]);
+                    setUserSelected(false);
+                  }
+                }}
               />
 
               {loadingUser && (
