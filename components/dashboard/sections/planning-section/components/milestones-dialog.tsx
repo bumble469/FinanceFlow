@@ -93,21 +93,23 @@ export function MilestoneDialog({
   });
 
   useEffect(() => {
-    if (editing) {
-      const initial: MilestoneFormData = {
-        title: editing.title,
-        description: editing.description ?? "",
-        dueDate: editing.dueDate ? editing.dueDate.split("T")[0] : "",
-        status: editing.status,
-        taskIds: editing.tasks.map((t) => t.id),
-      };
-      setForm(initial);
-      originalRef.current = initial;
-    } else {
-      setForm(EMPTY);
-      originalRef.current = EMPTY;
-    }
-    setErrors({});
+    queueMicrotask(() => {
+      if (editing) {
+        const initial: MilestoneFormData = {
+          title: editing.title,
+          description: editing.description ?? "",
+          dueDate: editing.dueDate ? editing.dueDate.split("T")[0] : "",
+          status: editing.status,
+          taskIds: editing.tasks.map((t) => t.id),
+        };
+        setForm(initial);
+        originalRef.current = initial;
+      } else {
+        setForm(EMPTY);
+        originalRef.current = EMPTY;
+      }
+      setErrors({});
+    });
   }, [editing, open]);
 
   function checkDueDateConflict(dueDate: string, taskIds: string[]): string | undefined {
@@ -123,7 +125,9 @@ export function MilestoneDialog({
   // Live check — fires the moment the due date or task selection changes, not on submit
   useEffect(() => {
     const conflict = checkDueDateConflict(form.dueDate ?? "", form.taskIds);
-    setErrors((e) => ({ ...e, dueDate: conflict }));
+    queueMicrotask(() => {
+      setErrors((e) => ({ ...e, dueDate: conflict }));
+    });
   }, [form.dueDate, form.taskIds]);
 
   function validate() {

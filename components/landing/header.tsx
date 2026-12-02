@@ -19,7 +19,8 @@ export function LandingHeader() {
   // Track active section on scroll using IntersectionObserver
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash) {
-      setActiveSection(window.location.hash)
+      const hash = window.location.hash
+      queueMicrotask(() => setActiveSection(hash))
     }
 
     const observer = new IntersectionObserver(

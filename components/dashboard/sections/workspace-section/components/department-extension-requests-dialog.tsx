@@ -191,15 +191,19 @@ export function DepartmentExtensionRequestsDialog({
   }, [planId, deptId, open]);
 
   useEffect(() => {
-    fetchRequests();
+    queueMicrotask(() => {
+      void fetchRequests();
+    });
   }, [fetchRequests]);
 
   useEffect(() => {
     if (!open) {
-      setEmailFilter("");
-      setFromDate("");
-      setToDate("");
-      setTab("TASK");
+      queueMicrotask(() => {
+        setEmailFilter("");
+        setFromDate("");
+        setToDate("");
+        setTab("TASK");
+      });
     }
   }, [open]);
 

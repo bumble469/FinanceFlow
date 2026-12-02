@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
     const image = payload.picture || null;
 
     // 3️⃣ Check existing OAuthAccount
-    let oauthAccount = await prisma.oAuthAccount.findFirst({
+    const oauthAccount = await prisma.oAuthAccount.findFirst({
       where: {
         provider: 'google',
         providerAccountId,

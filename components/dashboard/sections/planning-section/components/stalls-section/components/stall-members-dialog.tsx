@@ -36,7 +36,13 @@ export function StallMembersDialog({ open, onOpenChange, planId, stall, onChange
     }
   };
 
-  useEffect(() => { if (open) fetchEligible(); }, [open]);
+  useEffect(() => {
+    if (open) {
+      queueMicrotask(() => {
+        void fetchEligible();
+      });
+    }
+  }, [open]);
 
   if (!stall) return null;
 

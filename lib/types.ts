@@ -549,6 +549,7 @@ export interface ConnectionPrefs {
   messageSnackbarEnabled: boolean;
   emailNotificationsEnabled: boolean;
   unreadBadgeEnabled: boolean;
+  messagePushEnabled: boolean;
 }
 
 export const DEFAULT_CONNECTION_PREFS: ConnectionPrefs = {
@@ -556,6 +557,7 @@ export const DEFAULT_CONNECTION_PREFS: ConnectionPrefs = {
   messageSnackbarEnabled: true,
   emailNotificationsEnabled: true,
   unreadBadgeEnabled: true,
+  messagePushEnabled: false, 
 };
 
 // ============================================================

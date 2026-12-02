@@ -60,14 +60,16 @@ export function AddDeptDialog({
   );
 
   useEffect(() => {
-    if (editingDept) {
-      setName(editingDept.name);
-      setBudget(String(editingDept.budget));
-      setOpen(true);
-    } else {
-      setName("");
-      setBudget("");
-    }
+    queueMicrotask(() => {
+      if (editingDept) {
+        setName(editingDept.name);
+        setBudget(String(editingDept.budget));
+        setOpen(true);
+      } else {
+        setName("");
+        setBudget("");
+      }
+    });
   }, [editingDept]);
 
   const isInvalid =

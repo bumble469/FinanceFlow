@@ -45,18 +45,22 @@ export function MilestoneHistoryDialog({
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
+    let cancelled = false;
     (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoading(true);
       try {
         const res = await authClient.request(`/api/plan/${planId}/milestones/${milestoneId}/history`);
-        setHistory(res.data.data.history);
+        if (!cancelled) setHistory(res.data.data.history);
       } catch (err) {
         console.error("Failed to fetch milestone history:", err);
-        setHistory([]);
+        if (!cancelled) setHistory([]);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled = true; };
   }, [open, planId, milestoneId]);
 
   return (

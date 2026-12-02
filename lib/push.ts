@@ -9,7 +9,7 @@ webpush.setVapidDetails(
 
 export async function sendPushToUsers(
   userIds: string[],
-  payload: { title: string; message: string; url?: string }
+  payload: { title: string; message: string; url?: string; tag?: string }
 ) {
   const subs = await prisma.pushSubscription.findMany({ where: { userId: { in: userIds } } });
   await Promise.allSettled(subs.map(async (s) => {

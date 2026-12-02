@@ -38,6 +38,14 @@ Thumbs.db
 
 /public/uploads
 
+# testing & caches
+coverage/
+.eslintcache
+.turbo/
+
+# certs & keys
+*.pem
+
 # local-only dev tooling and tests (not part of the deployed app)
 /scripts/
 /lib/analytics/__tests__/

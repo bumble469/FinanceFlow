@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { getConversationForUser } from "@/lib/conversation-auth";
@@ -8,6 +8,9 @@ import { emitToUser } from "@/lib/socket-server";
 import { randomUUID } from "crypto";
 import { saveFile } from "@/lib/storage";
 import { validateUpload } from "@/lib/file-preview";
+import { sendPushToUsers } from "@/lib/push";
+import { getConnectionPrefs } from "@/lib/user-preferences";
+import { messagePreview } from "@/lib/chat-push";
 
 const PAGE_SIZE = 30;
 
@@ -140,7 +143,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
     const conn = (conversation as any).connection;
     const recipientId = conn.user1Id === user.sub ? conn.user2Id : conn.user1Id;
 
-    // Hydrate separately per viewer: never send the sender's copy to the recipient
     const [forSender] = await attachEntities(user.sub, [message]);
     const [forRecipient] = await attachEntities(recipientId, [message]);
 
@@ -148,6 +150,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ con
       conversationId,
       connectionId: conn.id,
       message: forRecipient,
+    });
+
+    after(async () => {
+      try {
+        const prefs = await getConnectionPrefs(recipientId);
+        if (!prefs.messagePushEnabled) return;
+
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+        await sendPushToUsers([recipientId], {
+          title: message.sender.name ?? "New message",
+          message: messagePreview(text, { hasAttachment: !!attachmentData, hasEntity }),
+          url: `${appUrl}/connections`,
+          tag: `chat-${conversationId}`,
+        });
+      } catch (err) {
+        console.error("[chat push]", err);
+      }
     });
 
     return NextResponse.json({ success: true, data: forSender });

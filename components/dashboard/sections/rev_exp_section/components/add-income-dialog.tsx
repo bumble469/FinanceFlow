@@ -43,11 +43,27 @@ const EMPTY = {
   receivedAt: new Date().toISOString().split("T")[0],
 };
 
+function toForm(editing: Income | null): typeof EMPTY {
+  if (!editing) return EMPTY;
+  return {
+    type: editing.type,
+    amount: editing.amount.toString(),
+    receivedAmount: editing.receivedAmount?.toString() ?? "0",
+    source: editing.source ?? "",
+    description: editing.description ?? "",
+    phaseId: editing.phaseId ?? "",
+    stallId: (editing as any).stallId ?? "",
+    receivedAt: new Date(editing.receivedAt ?? Date.now())
+      .toISOString()
+      .split("T")[0],
+  };
+}
+
 export function AddIncomeDialog({ open, onOpenChange, editing, onClose, workItemId }: Props) {
   const { addIncome, updateIncome, modules, currentPlanMeta } = useFinancialStore();
   const isEvent = currentPlanMeta?.type === "event";
 
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(() => toForm(editing));
   const [errors, setErrors] = useState<Partial<Record<keyof typeof EMPTY, string>>>({});
   const [loading, setLoading] = useState(false);
   const [stalls, setStalls] = useState<Stall[]>([]);
@@ -60,25 +76,14 @@ export function AddIncomeDialog({ open, onOpenChange, editing, onClose, workItem
       .catch((err) => console.error("Failed to fetch stalls:", err));
   }, [open, isEvent, workItemId]);
 
-  useEffect(() => {
-    if (editing) {
-      setForm({
-        type: editing.type,
-        amount: editing.amount.toString(),
-        receivedAmount: editing.receivedAmount?.toString() ?? "0",
-        source: editing.source ?? "",
-        description: editing.description ?? "",
-        phaseId: editing.phaseId ?? "",
-        stallId: (editing as any).stallId ?? "",
-        receivedAt: new Date(editing.receivedAt ?? Date.now())
-          .toISOString()
-          .split("T")[0],
-      });
-    } else {
-      setForm(EMPTY);
-    }
+  // Reset the form when the dialog opens/closes or the edited item changes.
+  // (State adjusted during render instead of in an effect.)
+  const [prevKey, setPrevKey] = useState({ editing, open });
+  if (prevKey.editing !== editing || prevKey.open !== open) {
+    setPrevKey({ editing, open });
+    setForm(toForm(editing));
     setErrors({});
-  }, [editing, open]);
+  }
 
   function validate() {
     const e: typeof errors = {};

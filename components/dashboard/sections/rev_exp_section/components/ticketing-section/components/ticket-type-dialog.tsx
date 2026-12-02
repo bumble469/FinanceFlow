@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +25,11 @@ export function TicketTypeDialog({ open, onOpenChange, editing, onSave }: Props)
   const [loading, setLoading] = useState(false);
   const { locked, lockedByName, otherEditors } = useEditLock("ticketType", editing?.id ?? null, open && !!editing);
 
-  useEffect(() => {
+  // Populate fields when the dialog opens or the edited item changes
+  // (state adjusted during render instead of in an effect)
+  const [prevKey, setPrevKey] = useState<{ open: boolean; editing: TicketType | null }>({ open: false, editing: null });
+  if (prevKey.open !== open || prevKey.editing !== editing) {
+    setPrevKey({ open, editing });
     if (open) {
       setName(editing?.name ?? "");
       setPrice(editing?.price?.toString() ?? "");
@@ -33,7 +37,7 @@ export function TicketTypeDialog({ open, onOpenChange, editing, onSave }: Props)
       setDescription(editing?.description ?? "");
       setError("");
     }
-  }, [open, editing]);
+  }
 
   const handleSubmit = async () => {
     if (!name.trim()) return setError("Name is required");

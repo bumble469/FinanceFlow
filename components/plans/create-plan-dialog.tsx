@@ -115,56 +115,63 @@ export function CreatePlanDialog({
   };
 
   useEffect(() => {
-    if (initialData) {
-      setName(initialData.name);
-      setType(
-        String(initialData.type).toLowerCase() as PlanType
-      );
-      setBudget(initialData.budget != null ? String(initialData.budget) : "");
-      setDescription(initialData.description || "");
-      setCurrency(initialData.currency);
-      setIsActive(initialData.status === "active");
-      setHasHardware(!!initialData.hasHardware);
-      setAllowConnectionsGroup(initialData.allowConnectionsGroup ?? true);
-      setFinanceEnabled(initialData.financeEnabled ?? true);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (initialData) {
+        setName(initialData.name);
+        setType(
+          String(initialData.type).toLowerCase() as PlanType
+        );
+        setBudget(initialData.budget != null ? String(initialData.budget) : "");
+        setDescription(initialData.description || "");
+        setCurrency(initialData.currency);
+        setIsActive(initialData.status === "active");
+        setHasHardware(!!initialData.hasHardware);
+        setAllowConnectionsGroup(initialData.allowConnectionsGroup ?? true);
+        setFinanceEnabled(initialData.financeEnabled ?? true);
 
-      if (initialData.project) {
-        setStartDate(initialData.project.startDate?.split("T")[0] ?? "");
-        setDeadline(initialData.project.endDate?.split("T")[0] ?? "");
-        setMethodology(initialData.project.methodology ?? "");
+        if (initialData.project) {
+          setStartDate(initialData.project.startDate?.split("T")[0] ?? "");
+          setDeadline(initialData.project.endDate?.split("T")[0] ?? "");
+          setMethodology(initialData.project.methodology ?? "");
+        }
+
+        if (initialData.event) {
+          setEventDate(initialData.event.eventDate?.split("T")[0] ?? "");
+          setVenue(initialData.event.venue ?? "");
+          setHasTicketing(!!initialData.event.hasTicketing);
+          setHasStalls(!!initialData.event.hasStalls);
+        }
+
+        setImageFile(null);
+        setImagePreview(initialData.imageUrl ?? null);
+        setRemoveImage(false);
+      } else {
+        setName("");
+        setType("project");
+        setBudget("");
+        setDescription("");
+        setCurrency("USD");
+        setIsActive(true);
+        setStartDate("");
+        setDeadline("");
+        setMethodology("");
+        setEventDate("");
+        setVenue("");
+        setHasTicketing(false);
+        setHasStalls(false);
+        setHasHardware(false);
+        setAllowConnectionsGroup(true);
+        setFinanceEnabled(true);
+        setImageFile(null);
+        setImagePreview(null);
+        setRemoveImage(false);
       }
-
-      if (initialData.event) {
-        setEventDate(initialData.event.eventDate?.split("T")[0] ?? "");
-        setVenue(initialData.event.venue ?? "");
-        setHasTicketing(!!initialData.event.hasTicketing);
-        setHasStalls(!!initialData.event.hasStalls);
-      }
-
-      setImageFile(null);
-      setImagePreview(initialData.imageUrl ?? null);
-      setRemoveImage(false);
-    } else {
-      setName("");
-      setType("project");
-      setBudget("");
-      setDescription("");
-      setCurrency("USD");
-      setIsActive(true);
-      setStartDate("");
-      setDeadline("");
-      setMethodology("");
-      setEventDate("");
-      setVenue("");
-      setHasTicketing(false);
-      setHasStalls(false);
-      setHasHardware(false);
-      setAllowConnectionsGroup(true);
-      setFinanceEnabled(true);
-      setImageFile(null);
-      setImagePreview(null);
-      setRemoveImage(false);
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [initialData, open]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

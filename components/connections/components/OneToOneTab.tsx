@@ -62,7 +62,9 @@ export function OneToOneTab() {
   }, [page, search]);
 
   useEffect(() => {
-    fetchConnections();
+    queueMicrotask(() => {
+      void fetchConnections();
+    });
   }, [fetchConnections]);
 
   // Debounce search input -> search state, reset to page 1 on new search

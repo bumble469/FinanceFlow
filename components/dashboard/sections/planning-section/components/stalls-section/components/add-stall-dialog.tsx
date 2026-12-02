@@ -25,9 +25,11 @@ export function AddStallDialog({ open, onOpenChange, editing, onSave }: Props) {
 
   useEffect(() => {
     if (open) {
-      setName(editing?.name ?? "");
-      setDescription(editing?.description ?? "");
-      setError("");
+      queueMicrotask(() => {
+        setName(editing?.name ?? "");
+        setDescription(editing?.description ?? "");
+        setError("");
+      });
     }
   }, [open, editing]);
 

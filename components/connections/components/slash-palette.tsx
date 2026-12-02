@@ -86,7 +86,7 @@ export function useSlashPalette({ draft, setDraft, conversationId, workItemId, o
   // ── keyboard selection ──
   const [activeIndex, setActiveIndex] = useState(0);
   useEffect(() => {
-    setActiveIndex(0);
+    queueMicrotask(() => setActiveIndex(0));
   }, [mode, slash?.word, slash?.query]);
 
   const count = mode === "commands" ? commands.length : entities.length;

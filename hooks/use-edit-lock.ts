@@ -20,9 +20,11 @@ export function useEditLock(itemType: ItemType, itemId: string | null, isDialogO
 
   useEffect(() => {
     if (!isDialogOpen || !itemId || !currentPlanId) {
-      setLocked(false);
-      setLockedByName(null);
-      setOtherEditors([]);
+      queueMicrotask(() => {
+        setLocked(false);
+        setLockedByName(null);
+        setOtherEditors([]);
+      });
       return;
     }
 

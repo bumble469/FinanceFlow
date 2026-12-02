@@ -6,9 +6,10 @@ import { groupExists } from "@/lib/group-access";
 import { getGroupMembers } from "@/lib/group";
 import { attachEntities, entityKey, resolveEntities } from "@/lib/chat-entities";
 import { emitToUser } from "@/lib/socket-server";
-import { sendEmail, notificationEmailHtml } from "@/lib/email";
 import { getConnectionPrefsForUsers } from "@/lib/user-preferences";
 import type { GroupMemberView } from "@/lib/group";
+import { sendPushToUsers } from "@/lib/push";
+import { messagePreview } from "@/lib/chat-push";
 
 const PAGE_SIZE = 30;
 
@@ -16,17 +17,12 @@ const MESSAGE_INCLUDE = {
   sender: { select: { id: true, name: true, image: true } },
 } as const;
 
-const MAX_MENTION_EMAILS = 5;
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function getMentionedMembers(text: string, members: GroupMemberView[]) {
   return members.filter((m) => {
     const handle = (m.name || m.email.split("@")[0]).trim();
     if (!handle) return false;
-    // "@Ann" must not match "@Anna"
     return new RegExp(`(^|\\s)@${escapeRegExp(handle)}(?!\\w)`, "i").test(text);
   });
 }
@@ -132,42 +128,45 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
       })
     );
 
-    if (mentioned.length > 0) {
-      const targets = mentioned.slice(0, MAX_MENTION_EMAILS);
-      const senderName = message.sender.name ?? "Someone";
+    const senderName = message.sender.name ?? "Someone";
+    const preview = messagePreview(text, { hasEntity });
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-      after(async () => {
-        try {
-          const [prefsMap, group] = await Promise.all([
-            getConnectionPrefsForUsers(targets.map((t) => t.userId)),
-            prisma.workItem.findUnique({ where: { id: workItemId }, select: { name: true } }),
-          ]);
-          const groupName = group?.name ?? "a group";
-          const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-          const snippet = text.length > 200 ? `${text.slice(0, 200)}…` : text;
+    after(async () => {
+      try {
+        const [prefsMap, group] = await Promise.all([
+          getConnectionPrefsForUsers(others.map((m) => m.userId)),
+          prisma.workItem.findUnique({ where: { id: workItemId }, select: { name: true } }),
+        ]);
+        const groupName = group?.name ?? "a group";
+        const url = `${appUrl}/connections`;
 
-          await Promise.allSettled(
-            targets
-              .filter((t) => prefsMap.get(t.userId)?.messageSnackbarEnabled !== false)
-              .map((t) =>
-                sendEmail({
-                  to: t.email,
-                  toName: t.name,
-                  subject: `${senderName} mentioned you in ${groupName}`,
-                  htmlContent: notificationEmailHtml({
-                    title: `${escapeHtml(senderName)} mentioned you in ${escapeHtml(groupName)}`,
-                    message: escapeHtml(snippet),
-                    planName: null,
-                    appUrl: `${appUrl}/connections`,
-                  }),
-                })
-              )
-          );
-        } catch (err) {
-          console.error("[group mention email]", err);
-        }
-      });
-    }
+        const taggedIds = mentioned.map((m) => m.userId);
+
+        const regularIds = others
+          .map((m) => m.userId)
+          .filter((id) => !mentionedIds.has(id) && prefsMap.get(id)?.messagePushEnabled === true);
+
+        await Promise.allSettled([
+          taggedIds.length > 0 &&
+          sendPushToUsers(taggedIds, {
+            title: `${senderName} mentioned you in ${groupName}`,
+            message: preview,
+            url,
+            tag: `group-${workItemId}-mention`,
+          }),
+          regularIds.length > 0 &&
+          sendPushToUsers(regularIds, {
+            title: `${senderName} in ${groupName}`,
+            message: preview,
+            url,
+            tag: `group-${workItemId}`,
+          }),
+        ]);
+      } catch (err) {
+        console.error("[group push]", err);
+      }
+    });
 
     return NextResponse.json({ success: true, data: forSender });
   } catch (err) {

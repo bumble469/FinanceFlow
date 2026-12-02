@@ -80,7 +80,9 @@ export function TaskMembersDialog({
 
   useEffect(() => {
     if (open) {
-      fetchData();
+      queueMicrotask(() => {
+        void fetchData();
+      });
     }
   }, [open]);
 

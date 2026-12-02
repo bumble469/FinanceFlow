@@ -154,7 +154,11 @@ export function ConnectionsPage() {
   }, [page, search]);
 
   useEffect(() => {
-    if (isChatTab) fetchConnections();
+    if (isChatTab) {
+      queueMicrotask(() => {
+        void fetchConnections();
+      });
+    }
   }, [isChatTab, fetchConnections]);
 
   useEffect(() => {

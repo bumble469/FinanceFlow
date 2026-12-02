@@ -53,27 +53,34 @@ export function ChangePasswordDialog({
   // reset and load details each time the dialog opens
   useEffect(() => {
     if (!open) return;
-    setStep(1);
-    setChannel("PRIMARY");
-    setDestination("");
-    setRemaining(4);
-    setCooldown(0);
-    setCode("");
-    setNext("");
-    setConfirm("");
-    setError("");
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setStep(1);
+      setChannel("PRIMARY");
+      setDestination("");
+      setRemaining(4);
+      setCooldown(0);
+      setCode("");
+      setNext("");
+      setConfirm("");
+      setError("");
+      setLoadingInfo(true);
+    });
 
-    setLoadingInfo(true);
     Promise.all([
       authClient.request("/api/settings/profile"),
       authClient.request("/api/auth/two-factor/settings").catch(() => null),
     ])
       .then(([profile, tf]) => {
+        if (cancelled) return;
         setAccountEmail(profile.data.data.email ?? "");
         setTwoFactor(tf?.data?.data ?? { enabled: false });
       })
-      .catch(() => setError("Could not load your details. Please try again."))
-      .finally(() => setLoadingInfo(false));
+      .catch(() => { if (!cancelled) setError("Could not load your details. Please try again."); })
+      .finally(() => { if (!cancelled) setLoadingInfo(false); });
+
+    return () => { cancelled = true; };
   }, [open]);
 
   // resend countdown
